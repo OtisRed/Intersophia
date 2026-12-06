@@ -1,0 +1,6 @@
+- label: E-mail
+  value: adres@example.com
+  href: mailto:adres@example.com
+- label: Adres
+  value: Al. Niepodległości 10, Poznań
+  href: https://maps.google.com/?q=Al.+Niepodległości+10+Poznań

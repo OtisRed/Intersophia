@@ -1,0 +1,31 @@
+<header>
+    <div class="bar">
+        <div class="logo-banner">
+            <a href="{{ '/' | relative_url }}"
+               class="logo-link"
+               aria-label="Strona główna"
+               style="--logo-url: url('{{ '/assets/logo.svg' | relative_url }}');">
+            </a>
+        </div>
+
+        <nav class="menu" id="main-menu" aria-label="Nawigacja główna">
+            <div class="menu-item"><a href="#">Działalność</a></div>
+            <div class="menu-item"><a href="#">Artykuły</a></div>
+            <div class="menu-item"><a href="{{ '/o-nas/' | relative_url }}">O nas</a></div>
+        </nav>
+
+        <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Zmień motyw"></button>
+        <a class="member-avatar">J</a>
+
+        <button type="button"
+                id="menu-toggle"
+                class="menu-toggle"
+                aria-expanded="false"
+                aria-controls="main-menu"
+                aria-label="Otwórz menu">
+            <span></span>
+            <span></span>
+            <span></span>
+        </button>
+    </div>
+</header>

@@ -1,0 +1,27 @@
+<footer>
+    <div class="footer-content">
+    <a class="footer-uep mask-icon"
+    href="https://ue.poznan.pl"
+    target="_blank" rel="noopener"
+    aria-label="Uniwersytet Ekonomiczny w Poznaniu"
+    style="--mask-url: url('{{ '/assets/logo-uep.svg' | relative_url }}');"></a>
+
+        <address class="footer-contact">
+            <p class="footer-heading">Kontakt</p>
+            <ul>
+                {% for item in site.data.contact %}
+                <li><span>{{ item.label }}:</span> <a href="{{ item.href }}">{{ item.value }}</a></li>
+                {% endfor %}
+            </ul>
+        </address>
+
+        <p class="footer-authors">© 2026 | DESIGNED BY <a href="https://www.linkedin.com/in/krzysztof-durczak/" target="_blank" rel="noopener">KRZYSZTOF DURCZAK</a> | <a href="https://github.com/Jasiu06" target="_blank" rel="noopener">JAN SOCHA</a></p>
+
+        <div class="footer-socials">
+            {% for s in site.data.socials %}
+            <a class="mask-icon" href="{{ s.url }}" target="_blank" rel="noopener" aria-label="{{ s.name }}"
+                style="--mask-url: url('{{ '/assets/images/icons-socials/' | append: s.icon | relative_url }}'); --social-color: {{ s.color }};"></a>
+            {% endfor %}
+        </div>
+    </div>
+</footer>
