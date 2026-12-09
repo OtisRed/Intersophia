@@ -1,4 +1,5 @@
 """SQLite queries for annotations."""
+from database.statuses import AnnotationPublicationState, PENDING_ANNOTATION_PUBLICATION_STATES
 
 
 def list_replies(connection, annotation_id):
@@ -26,8 +27,8 @@ def publication_status(connection, annotation_id):
 
 def find_public_image(connection, public_key):
     return connection.execute(
-        "SELECT image FROM annotation_publications WHERE public_key=? AND state='published'",
-        (public_key,),
+        "SELECT image FROM annotation_publications WHERE public_key=? AND state=?",
+        (public_key, AnnotationPublicationState.PUBLISHED),
     ).fetchone()
 
 
@@ -62,18 +63,20 @@ def find_publication(connection, annotation_id):
 def reserve_publication(connection, public_key, requested_at, annotation_id):
     connection.execute(
         "INSERT INTO annotation_publications (annotation_id,public_key,image,requested_at,state) "
-        "SELECT id,?,image,?,'sending' FROM annotations WHERE id=? "
+        "SELECT id,?,image,?,? FROM annotations WHERE id=? "
         "ON CONFLICT(annotation_id) DO UPDATE SET public_key=excluded.public_key,"
-        "image=excluded.image,requested_at=excluded.requested_at,state='sending'",
-        (public_key, requested_at, annotation_id),
+        "image=excluded.image,requested_at=excluded.requested_at,state=excluded.state "
+        "WHERE annotation_publications.state=?",
+        (public_key, requested_at, AnnotationPublicationState.SENDING, annotation_id,
+         AnnotationPublicationState.FAILED),
     )
 
 
-def update_publication(connection, state, issue_number, annotation_id, public_key):
+def finish_publication(connection, state, issue_number, annotation_id, public_key):
     connection.execute(
         "UPDATE annotation_publications SET state=?,issue_number=? WHERE annotation_id=? "
-        "AND public_key=? AND state IN ('sending','checking')",
-        (state, issue_number, annotation_id, public_key),
+        "AND public_key=? AND state IN (?,?)",
+        (state, issue_number, annotation_id, public_key, *PENDING_ANNOTATION_PUBLICATION_STATES),
     )
 
 
@@ -86,7 +89,8 @@ def find_author(connection, annotation_id):
 
 def close_discussion(connection, annotation_id, actor_id, closed_at):
     connection.execute(
-        "INSERT INTO annotation_closures VALUES (?,?,?) ON CONFLICT(annotation_id) DO NOTHING",
+        "INSERT INTO annotation_closures (annotation_id, closed_by, closed_at) VALUES (?,?,?) "
+        "ON CONFLICT(annotation_id) DO NOTHING",
         (annotation_id, actor_id, closed_at),
     )
 

@@ -11,6 +11,7 @@ from backend.github_annotations import REPO, GitHubPublisher, GitHubRejected, pu
 from backend.member_session import TOKEN, logged_in, require_csrf
 from database import annotations as repository
 from database.database import get_db as db, transaction
+from database.statuses import AnnotationPublicationState, PENDING_ANNOTATION_PUBLICATION_STATES
 
 ANNOTATION_IMAGE_LIMIT = 512 * 1024
 ANNOTATION_KEY = re.compile(r"[a-z0-9-]{1,100}")
@@ -187,16 +188,16 @@ def annotation_export(connection, annotation_id):
         if proof and (proof["annotation_id"] != annotation_id or proof["actor_id"] != user["id"]):
             abort(403)
         row = repository.find_publication(connection, annotation_id)
-        if row and row["state"] == "published":
+        if row and row["state"] == AnnotationPublicationState.PUBLISHED:
             return export_status(row)
         if publisher is None:
             return {"error": "GitHub App nie jest jeszcze podpięta."}, 503
-        create = action == "send" and (row is None or row["state"] == "failed")
+        create = action == "send" and (row is None or row["state"] == AnnotationPublicationState.FAILED)
         if create:
             public_key = secrets.token_urlsafe(32)
             requested_at = int(time.time())
             repository.reserve_publication(connection, public_key, requested_at, annotation_id)
-        elif row and row["state"] in {"sending", "checking"}:
+        elif row and row["state"] in PENDING_ANNOTATION_PUBLICATION_STATES:
             public_key, requested_at = row["public_key"], row["requested_at"]
         else:
             return export_status(row)
@@ -209,15 +210,15 @@ def annotation_export(connection, annotation_id):
             number = publisher.create(proof["title"], body)
         else:
             number = publisher.find(marker, requested_at)
-        state = "published" if number else "checking"
+        state = AnnotationPublicationState.PUBLISHED if number else AnnotationPublicationState.CHECKING
     except GitHubRejected:
         number = None
-        state = "failed" if create else "checking"
+        state = AnnotationPublicationState.FAILED if create else AnnotationPublicationState.CHECKING
     except Exception:
         # The issue may have been accepted before the response was lost.
-        number, state = None, "checking"
+        number, state = None, AnnotationPublicationState.CHECKING
     with connection:
-        repository.update_publication(connection, state, number, annotation_id, public_key)
+        repository.finish_publication(connection, state, number, annotation_id, public_key)
         row = repository.publication_status(connection, annotation_id)
     return export_status(row)
 
