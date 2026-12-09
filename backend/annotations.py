@@ -9,7 +9,8 @@ from itsdangerous import BadData, URLSafeTimedSerializer
 
 from backend.github_annotations import REPO, GitHubPublisher, GitHubRejected, public_text, redact
 from backend.member_session import TOKEN, logged_in, require_csrf
-from database.database import get_db as db
+from database import annotations as repository
+from database.database import get_db as db, transaction
 
 ANNOTATION_IMAGE_LIMIT = 512 * 1024
 ANNOTATION_KEY = re.compile(r"[a-z0-9-]{1,100}")
@@ -104,18 +105,9 @@ def configure(app):
 
 
 def discussion_state(connection, annotation_id, can_manage):
-    replies = connection.execute(
-        "SELECT r.id,r.comment,r.created_at,COALESCE(NULLIF(u.name,''),'Członek SKN') AS author "
-        "FROM annotation_replies r JOIN users u ON u.id=r.author_id "
-        "WHERE r.annotation_id=? ORDER BY r.id",
-        (annotation_id,),
-    ).fetchall()
-    closed = connection.execute(
-        "SELECT 1 FROM annotation_closures WHERE annotation_id=?", (annotation_id,)
-    ).fetchone() is not None
-    publication = connection.execute(
-        "SELECT state, issue_number FROM annotation_publications WHERE annotation_id=?", (annotation_id,)
-    ).fetchone()
+    replies = repository.list_replies(connection, annotation_id)
+    closed = repository.is_closed(connection, annotation_id)
+    publication = repository.publication_status(connection, annotation_id)
     return {
         "replies": [dict(reply) for reply in replies],
         "has_replies": bool(replies),
@@ -134,9 +126,7 @@ def export_status(row):
 def public_annotation_image(public_key):
     if not TOKEN.fullmatch(public_key):
         abort(404)
-    row = db().execute(
-        "SELECT image FROM annotation_publications WHERE public_key=? AND state='published'", (public_key,)
-    ).fetchone()
+    row = repository.find_public_image(db(), public_key)
     if row is None:
         abort(404)
     return Response(row["image"], mimetype="image/png")
@@ -148,9 +138,7 @@ def export_preview(connection, annotation, user):
     title = " ".join(clean_title.split())
     summary = public_text(clean_summary.strip())
     chosen = set(request.form.getlist("reply", type=int))
-    replies = connection.execute(
-        "SELECT id,comment FROM annotation_replies WHERE annotation_id=? ORDER BY id", (annotation["id"],)
-    ).fetchall()
+    replies = repository.list_export_replies(connection, annotation["id"])
     if not 0 < len(title) <= 120 or not 0 < len(summary) <= 5000:
         abort(400)
     if not chosen.issubset({reply["id"] for reply in replies}):
@@ -181,21 +169,16 @@ def annotation_export(connection, annotation_id):
             proof = current_app.extensions["annotation_preview_signer"].loads(request.form.get("proof", ""), max_age=900)
         except BadData:
             return {"error": "Podgląd wygasł. Przygotuj go ponownie."}, 400
-    connection.execute("BEGIN IMMEDIATE" if action == "send" else "BEGIN")
-    with connection:
+    with transaction(connection, write=action == "send"):
         user = logged_in()
         if user is None:
             abort(401)
-        annotation = connection.execute(
-            "SELECT id,author_id,path FROM annotations WHERE id=?", (annotation_id,)
-        ).fetchone()
+        annotation = repository.find_annotation(connection, annotation_id)
         if annotation is None:
             abort(404)
         if user["id"] != annotation["author_id"] and user["role"] != "guardian":
             abort(403)
-        if not connection.execute(
-            "SELECT 1 FROM annotation_replies WHERE annotation_id=?", (annotation_id,)
-        ).fetchone():
+        if not repository.has_replies(connection, annotation_id):
             return {"error": "Dodaj odpowiedź przed publikacją."}, 409
         if action == "preview":
             return export_preview(connection, annotation, user)
@@ -203,8 +186,7 @@ def annotation_export(connection, annotation_id):
             abort(400)
         if proof and (proof["annotation_id"] != annotation_id or proof["actor_id"] != user["id"]):
             abort(403)
-        row = connection.execute("SELECT * FROM annotation_publications WHERE annotation_id=?",
-                                 (annotation_id,)).fetchone()
+        row = repository.find_publication(connection, annotation_id)
         if row and row["state"] == "published":
             return export_status(row)
         if publisher is None:
@@ -213,13 +195,7 @@ def annotation_export(connection, annotation_id):
         if create:
             public_key = secrets.token_urlsafe(32)
             requested_at = int(time.time())
-            connection.execute(
-                "INSERT INTO annotation_publications (annotation_id,public_key,image,requested_at,state) "
-                "SELECT id,?,image,?,'sending' FROM annotations WHERE id=? "
-                "ON CONFLICT(annotation_id) DO UPDATE SET public_key=excluded.public_key,"
-                "image=excluded.image,requested_at=excluded.requested_at,state='sending'",
-                (public_key, requested_at, annotation_id),
-            )
+            repository.reserve_publication(connection, public_key, requested_at, annotation_id)
         elif row and row["state"] in {"sending", "checking"}:
             public_key, requested_at = row["public_key"], row["requested_at"]
         else:
@@ -241,13 +217,8 @@ def annotation_export(connection, annotation_id):
         # The issue may have been accepted before the response was lost.
         number, state = None, "checking"
     with connection:
-        connection.execute(
-            "UPDATE annotation_publications SET state=?,issue_number=? WHERE annotation_id=? "
-            "AND public_key=? AND state IN ('sending','checking')",
-            (state, number, annotation_id, public_key),
-        )
-        row = connection.execute("SELECT state, issue_number FROM annotation_publications WHERE annotation_id=?",
-                                 (annotation_id,)).fetchone()
+        repository.update_publication(connection, state, number, annotation_id, public_key)
+        row = repository.publication_status(connection, annotation_id)
     return export_status(row)
 
 def annotation_discussion(connection, user):
@@ -259,14 +230,11 @@ def annotation_discussion(connection, user):
         return annotation_export(connection, annotation_id)
     if writing:
         require_csrf()
-    connection.execute("BEGIN IMMEDIATE" if writing else "BEGIN")
-    with connection:
+    with transaction(connection, write=writing):
         actor = logged_in() if writing else user
         if actor is None:
             abort(401)
-        annotation = connection.execute(
-            "SELECT author_id FROM annotations WHERE id=?", (annotation_id,)
-        ).fetchone()
+        annotation = repository.find_author(connection, annotation_id)
         if annotation is None:
             abort(404)
         can_manage = actor["id"] == annotation["author_id"] or actor["role"] == "guardian"
@@ -275,29 +243,17 @@ def annotation_discussion(connection, user):
             if action == "close":
                 if not can_manage:
                     abort(403)
-                connection.execute(
-                    "INSERT INTO annotation_closures VALUES (?,?,?) ON CONFLICT(annotation_id) DO NOTHING",
-                    (annotation_id, actor["id"], int(time.time())),
-                )
+                repository.close_discussion(connection, annotation_id, actor["id"], int(time.time()))
             elif action == "reply":
                 comment = request.form.get("comment", "").strip()
                 draft = request.form.get("draft", "")
                 if not 0 < len(comment) <= 3000 or not ANNOTATION_DRAFT.fullmatch(draft):
                     abort(400)
                 identifiers = (annotation_id, actor["id"], draft)
-                if not connection.execute(
-                    "SELECT 1 FROM annotation_replies WHERE annotation_id=? AND author_id=? AND draft_key=?",
-                    identifiers,
-                ).fetchone():
-                    if connection.execute(
-                        "SELECT 1 FROM annotation_closures WHERE annotation_id=?", (annotation_id,)
-                    ).fetchone():
+                if not repository.has_reply(connection, identifiers):
+                    if repository.is_closed(connection, annotation_id):
                         return {"error": "Dyskusja jest zamknięta."}, 409
-                    connection.execute(
-                        "INSERT INTO annotation_replies (annotation_id,author_id,draft_key,comment,created_at) "
-                        "VALUES (?,?,?,?,?)",
-                        (*identifiers, comment, int(time.time())),
-                    )
+                    repository.insert_reply(connection, identifiers, comment, int(time.time()))
             else:
                 abort(400)
         return discussion_state(connection, annotation_id, can_manage)
@@ -324,28 +280,23 @@ def annotations(user):
             abort(400)
         if view == "panel:access" and user["role"] != "guardian":
             abort(403)
-        connection.execute("BEGIN IMMEDIATE")
-        with connection:
+        with transaction(connection, write=True):
             actor = logged_in()
             if actor is None:
                 abort(401)
             if view == "panel:access" and actor["role"] != "guardian":
                 abort(403)
-            connection.execute(
-                "INSERT INTO annotations (author_id,draft_key,view,target,path,comment,image,created_at) "
-                "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(author_id,draft_key) DO NOTHING",
-                (actor["id"], draft, view, target, path, comment, image, int(time.time())),
+            repository.insert_annotation(
+                connection, actor["id"], draft, view, target, path, comment, image, int(time.time()),
             )
-            annotation_id = connection.execute(
-                "SELECT id FROM annotations WHERE author_id=? AND draft_key=?", (actor["id"], draft)
-            ).fetchone()["id"]
+            annotation_id = repository.find_by_draft(connection, actor["id"], draft)["id"]
         return {"id": annotation_id}, 201
 
     if "obraz" in request.args:
         image_id = request.args.get("obraz", type=int)
         if not image_id or not 0 < image_id <= 2**63 - 1:
             abort(404)
-        row = connection.execute("SELECT image FROM annotations WHERE id=?", (image_id,)).fetchone()
+        row = repository.find_image(connection, image_id)
         if row is None:
             abort(404)
         return Response(row["image"], mimetype="image/png")
@@ -353,17 +304,8 @@ def annotations(user):
     scope = request.args.get("zakres", "")
     if scope not in {"faq", *PANEL_ANNOTATION_TARGETS}:
         abort(400)
-    entries = connection.execute(
-        "SELECT a.id,a.view,a.target,a.path,a.comment,a.created_at,"
-        "COALESCE(NULLIF(u.name,''),'Członek SKN') AS author,"
-        "a.author_id=? AS mine FROM annotations a JOIN users u ON u.id=a.author_id "
-        "WHERE (a.view IN (?, ?, ?) OR (?='faq' AND a.view LIKE 'faq:%')) "
-        "AND (NOT ? OR a.author_id=?) "
-        "AND NOT EXISTS (SELECT 1 FROM annotation_closures c WHERE c.annotation_id=a.id) "
-        "ORDER BY a.id DESC",
-        (user["id"], scope,
-         "panel:invites" if scope == "panel:members" else None,
-         "panel:access" if scope == "panel:members" and user["role"] == "guardian" else None,
-         scope, request.args.get("filtr") == "moje", user["id"]),
-    )
+    legacy_invites = "panel:invites" if scope == "panel:members" else None
+    legacy_access = "panel:access" if scope == "panel:members" and user["role"] == "guardian" else None
+    entries = repository.list_open(connection, user["id"], scope, legacy_invites, legacy_access,
+                                   request.args.get("filtr") == "moje")
     return {"items": [dict(row) for row in entries]}

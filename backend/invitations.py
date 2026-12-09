@@ -6,6 +6,7 @@ import time
 
 from database import invitations as repository
 from database.accounts import find_account
+from database.database import transaction
 
 GMAIL = re.compile(r"[a-z0-9][a-z0-9.]{0,62}[a-z0-9]@gmail\.com|[a-z0-9]@gmail\.com")
 INVITES_PER_DAY = 10
@@ -55,8 +56,7 @@ def _issue(connection, email, hours, now):
 
 
 def issue_for_member(connection, user_id, email):
-    connection.execute("BEGIN IMMEDIATE")
-    with connection:
+    with transaction(connection, write=True):
         _active_member(connection, user_id)
         now = int(time.time())
         if repository.issued_since(connection, user_id, now - 86400) >= INVITES_PER_DAY:
@@ -73,7 +73,6 @@ def issue_from_cli(connection, email, hours):
 
 
 def revoke(connection, user_id, hashed):
-    connection.execute("BEGIN IMMEDIATE")
-    with connection:
+    with transaction(connection, write=True):
         actor = _active_member(connection, user_id)
         return repository.revoke_active(connection, hashed, user_id, can_manage_all(actor), int(time.time()))

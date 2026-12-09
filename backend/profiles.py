@@ -5,22 +5,11 @@ from flask import abort, redirect, render_template, request, send_file, url_for
 
 from backend.member_session import ROLE_LABELS, csrf_token, logged_in, require_csrf
 from backend.topic_attachments import TOPIC_FILE_LIMIT, TOPIC_FILE_LIMIT_MB, normalized_photo
+from database import profiles as repository
+from database.database import transaction
 
 MEMBER_NAME_LIMIT = 120
 PROFILE_LIMITS = {"name": MEMBER_NAME_LIMIT, "study": 120, "interests": 300, "bio": 1000}
-
-
-def list_members(connection, removed):
-    return connection.execute(
-        "SELECT u.id, u.name, COALESCE(a.role, 'member') AS role, "
-        "p.study, p.photo IS NOT NULL AS has_photo, "
-        "CASE WHEN a.revoked_at IS NOT NULL THEN u.email END AS removed_email "
-        "FROM users u LEFT JOIN user_access a ON a.user_id=u.id "
-        "LEFT JOIN member_profiles p ON p.user_id=u.id "
-        "WHERE (a.revoked_at IS NOT NULL)=? "
-        "ORDER BY NULLIF(TRIM(u.name),'') IS NULL, u.name COLLATE NOCASE, u.id",
-        (removed,),
-    ).fetchall()
 
 
 def member_profiles_panel(connection, user, panel_view):
@@ -36,20 +25,11 @@ def member_profiles_panel(connection, user, panel_view):
     member_id = request.args.get("czlonek", type=int) if "czlonek" in request.args else user["id"]
     if not member_id or not 0 < member_id <= 2**63 - 1:
         abort(404)
-    profile = connection.execute(
-        "SELECT u.id, u.name, u.email, COALESCE(a.role, 'member') AS role, "
-        "COALESCE(p.study,'') AS study, COALESCE(p.interests,'') AS interests, COALESCE(p.bio,'') AS bio, "
-        "p.photo IS NOT NULL AS has_photo FROM users u LEFT JOIN user_access a ON a.user_id=u.id "
-        "LEFT JOIN member_profiles p ON p.user_id=u.id WHERE u.id=? AND a.revoked_at IS NULL",
-        (member_id,),
-    ).fetchone()
+    profile = repository.find_profile(connection, member_id)
     if profile is None:
         abort(404)
     if reading and not editing and request.args.get("zdjecie") == "1":
-        photo = connection.execute(
-            "SELECT p.photo FROM member_profiles p LEFT JOIN user_access a ON a.user_id=p.user_id "
-            "WHERE p.user_id=? AND a.revoked_at IS NULL AND p.photo IS NOT NULL", (member_id,),
-        ).fetchone()
+        photo = repository.find_photo(connection, member_id)
         if photo is None:
             abort(404)
         return send_file(BytesIO(photo["photo"]), mimetype="image/jpeg", conditional=False)
@@ -81,18 +61,14 @@ def member_profiles_panel(connection, user, panel_view):
     except ValueError as error:
         return profile_page(400, str(error), fields)
 
-    connection.execute("BEGIN IMMEDIATE")
-    with connection:
+    with transaction(connection, write=True):
         actor = logged_in()
         if actor is None:
             return redirect(url_for("login"), code=303)
         if "name" in request.form:
-            connection.execute("UPDATE users SET name=? WHERE id=?", (fields["name"], actor["id"]))
+            repository.save_name(connection, fields["name"], actor["id"])
         replace_photo = bool(upload or request.form.get("remove_photo"))
-        connection.execute(
-            "INSERT INTO member_profiles(user_id,study,interests,bio,photo) VALUES (?,?,?,?,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET study=excluded.study, interests=excluded.interests, "
-            "bio=excluded.bio, photo=CASE WHEN ? THEN excluded.photo ELSE member_profiles.photo END",
-            (actor["id"], fields["study"], fields["interests"], fields["bio"], photo, replace_photo),
+        repository.save_profile(
+            connection, actor["id"], fields["study"], fields["interests"], fields["bio"], photo, replace_photo,
         )
     return redirect(url_for("panel", widok="profil", czlonek=actor["id"]), code=303)

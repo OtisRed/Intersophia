@@ -8,3 +8,53 @@ def find_account(connection, key, value):
         f"FROM users u LEFT JOIN user_access a ON a.user_id=u.id WHERE {match}=?",
         (value,),
     ).fetchone()
+
+
+def email_exists(connection, email):
+    return connection.execute(
+        "SELECT 1 FROM users WHERE email=?",
+        (email,),
+    ).fetchone() is not None
+
+
+def create_user(connection, subject, email, name):
+    return connection.execute(
+        "INSERT INTO users(google_sub,email,name) VALUES (?,?,?)",
+        (subject, email, name),
+    ).lastrowid
+
+
+def save_access(connection, user_id, role, revoked_at):
+    connection.execute(
+        "INSERT INTO user_access (user_id, role, revoked_at) VALUES (?, ?, ?) "
+        "ON CONFLICT(user_id) DO UPDATE SET role=excluded.role, revoked_at=excluded.revoked_at",
+        (user_id, role, revoked_at),
+    )
+
+
+def welcome_acknowledged(connection, user_id):
+    return connection.execute(
+        "SELECT 1 FROM welcome_acknowledgements WHERE user_id=?",
+        (user_id,),
+    ).fetchone() is not None
+
+
+def acknowledge_welcome(connection, user_id):
+    connection.execute(
+        "INSERT OR IGNORE INTO welcome_acknowledgements VALUES (?)",
+        (user_id,),
+    )
+
+
+def guardian_exists(connection):
+    return connection.execute(
+        "SELECT 1 FROM user_access WHERE role='guardian'",
+    ).fetchone() is not None
+
+
+def assign_guardian(connection, user_id):
+    connection.execute(
+        "INSERT INTO user_access (user_id, role) VALUES (?, 'guardian') "
+        "ON CONFLICT(user_id) DO UPDATE SET role='guardian'",
+        (user_id,),
+    )

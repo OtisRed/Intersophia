@@ -12,14 +12,14 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from backend import invitations
 from backend.invitations import digest, gmail
-from database.accounts import find_account as account
-from database.database import close_db, get_db as db, initialize_db
-from database.invitations import mark_used
-
 from backend.annotations import annotations, configure as configure_annotations, public_annotation_image
 from backend.member_session import ROLE_LABELS, TOKEN, csrf_token, logged_in, require_csrf
-from backend.profiles import MEMBER_NAME_LIMIT, list_members, member_profiles_panel
+from backend.profiles import MEMBER_NAME_LIMIT, member_profiles_panel
 from backend.topics import topics_panel
+from database import accounts as repository, profiles as profiles_repository
+from database.accounts import find_account as account
+from database.database import check_schema, close_db, get_db as db, initialize_db, transaction
+from database.invitations import mark_used
 
 DISCOVERY = "https://accounts.google.com/.well-known/openid-configuration"
 INVITATION_LABELS = {"active": "Aktywne", "used": "Wykorzystane", "expired": "Wygasłe", "revoked": "Cofnięte"}
@@ -116,8 +116,7 @@ def create_app(settings=None):
         if not isinstance(subject, str) or not subject or not email or claims.get("email_verified") is not True:
             return login_page("Wybierz zweryfikowane konto Gmail.", 403)
         connection = db()
-        connection.execute("BEGIN IMMEDIATE")
-        with connection:
+        with transaction(connection, write=True):
             hashed = session.get("invitation")
             invite = invitations.find_active(connection, hashed)
             if hashed and not invite:
@@ -129,12 +128,10 @@ def create_app(settings=None):
             if user is None:
                 if not invite:
                     return login_page("Aby dołączyć, otwórz otrzymany link z zaproszeniem.", 403)
-                if connection.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
+                if repository.email_exists(connection, email):
                     return login_page("Ten adres jest już powiązany z innym kontem.", 403)
                 name = str(claims.get("name") or "").strip()[:MEMBER_NAME_LIMIT]
-                user_id = connection.execute(
-                    "INSERT INTO users(google_sub,email,name) VALUES (?,?,?)", (subject, email, name)
-                ).lastrowid
+                user_id = repository.create_user(connection, subject, email, name)
             else:
                 if user["revoked_at"] is not None:
                     return access_denied()
@@ -167,8 +164,7 @@ def create_app(settings=None):
         target_id = request.form.get("user_id", type=int)
         if not target_id or not 0 < target_id <= 2**63 - 1:
             abort(400)
-        connection.execute("BEGIN IMMEDIATE")
-        with connection:
+        with transaction(connection, write=True):
             actor = logged_in()
             if actor is None or actor["role"] != "guardian":
                 abort(403)
@@ -179,11 +175,7 @@ def create_app(settings=None):
                 abort(403)
             role = {"grant-board": "board", "remove-board": "member"}.get(action, target["role"])
             revoked_at = int(time.time()) if action == "revoke-access" else None
-            connection.execute(
-                "INSERT INTO user_access (user_id, role, revoked_at) VALUES (?, ?, ?) "
-                "ON CONFLICT(user_id) DO UPDATE SET role=excluded.role, revoked_at=excluded.revoked_at",
-                (target_id, role, revoked_at),
-            )
+            repository.save_access(connection, target_id, role, revoked_at)
         return redirect(url_for("panel", widok="czlonkowie", _anchor="members-title"), code=303)
 
     @app.route("/panel", methods=["GET", "POST"])
@@ -206,9 +198,7 @@ def create_app(settings=None):
         invitation_status = request.args.get("status", "active")
         if invitation_status not in INVITATION_LABELS and invitation_status != "all":
             invitation_status = "active"
-        acknowledged = connection.execute(
-            "SELECT 1 FROM welcome_acknowledgements WHERE user_id=?", (user["id"],)
-        ).fetchone()
+        acknowledged = repository.welcome_acknowledged(connection, user["id"])
         if panel_view == "tematy" or panel_view in {"profil", "moj-profil"}:
             if not acknowledged:
                 return redirect(url_for("panel"), code=303)
@@ -219,7 +209,7 @@ def create_app(settings=None):
         def view(error=None, link=None, email="", status=200):
             members = visible_invites = ()
             if acknowledged:
-                members = list_members(connection, removed_view)
+                members = profiles_repository.list_members(connection, removed_view)
                 visible_invites = invitations.list_visible(connection, user, invitation_status)
             return render_template("member.html", welcome=not acknowledged, csrf=csrf_token(),
                                    error=error, invite_link=link, invite_email=email,
@@ -246,11 +236,10 @@ def create_app(settings=None):
                 abort(403)
             return manage_access(connection, action)
         if action == "welcome":
-            connection.execute("BEGIN IMMEDIATE")
-            with connection:
+            with transaction(connection, write=True):
                 if logged_in() is None:
                     return redirect(url_for("login"), code=303)
-                connection.execute("INSERT OR IGNORE INTO welcome_acknowledgements VALUES (?)", (user["id"],))
+                repository.acknowledge_welcome(connection, user["id"])
             return redirect(url_for("panel"), code=303)
         if action != "invite" or not acknowledged:
             abort(400)
@@ -276,19 +265,7 @@ def create_app(settings=None):
 
     @app.get("/auth/health")
     def health():
-        db().execute("SELECT count(*) FROM welcome_acknowledgements").fetchone()
-        db().execute("SELECT role FROM user_access LIMIT 1").fetchone()
-        db().execute("SELECT digest FROM invitation_revocations LIMIT 1").fetchone()
-        db().execute("SELECT id FROM annotations LIMIT 1").fetchone()
-        db().execute("SELECT id FROM annotation_replies LIMIT 1").fetchone()
-        db().execute("SELECT annotation_id FROM annotation_closures LIMIT 1").fetchone()
-        db().execute("SELECT annotation_id FROM annotation_publications LIMIT 1").fetchone()
-        db().execute("SELECT id FROM meeting_topics LIMIT 1").fetchone()
-        db().execute("SELECT topic_id FROM meeting_topic_likes LIMIT 1").fetchone()
-        db().execute("SELECT topic_id FROM meeting_topic_states LIMIT 1").fetchone()
-        db().execute("SELECT topic_id FROM meeting_topic_publications LIMIT 1").fetchone()
-        db().execute("SELECT topic_id FROM meeting_topic_attachments LIMIT 1").fetchone()
-        db().execute("SELECT user_id FROM member_profiles LIMIT 1").fetchone()
+        check_schema(db())
         return {"status": "ok", "google_configured": bool(
             app.config["GOOGLE_CLIENT_ID"] and app.config["GOOGLE_CLIENT_SECRET"])}
 
@@ -303,19 +280,14 @@ def create_app(settings=None):
         if email is None:
             raise click.ClickException("Enter a Gmail address.")
         connection = db()
-        connection.execute("BEGIN IMMEDIATE")
-        with connection:
+        with transaction(connection, write=True):
             target = account(connection, "email", email)
             if target is None or target["revoked_at"] is not None:
                 raise click.ClickException("An active account for this Gmail is required.")
             if target["role"] != "guardian":
-                if connection.execute("SELECT 1 FROM user_access WHERE role='guardian'").fetchone():
+                if repository.guardian_exists(connection):
                     raise click.ClickException("A guardian already exists.")
-                connection.execute(
-                    "INSERT INTO user_access (user_id, role) VALUES (?, 'guardian') "
-                    "ON CONFLICT(user_id) DO UPDATE SET role='guardian'",
-                    (target["id"],),
-                )
+                repository.assign_guardian(connection, target["id"])
         click.echo("Guardian account verified.")
 
     @app.cli.command("invite")
