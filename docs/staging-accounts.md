@@ -4,7 +4,7 @@ The application gives invited users basic member access when they log in. The fi
 
 ## Local verification
 
-Create a Python virtual environment, install `requirements.txt`, then run `python -m unittest -v test_membership test_database_migrations`. The tests use a temporary database and replace the provider response after token validation.
+Create a Python virtual environment, install `requirements.txt`, then run `python -m unittest discover -v`. Membership tests live in `tests/` by feature, and `test_database_migrations.py` covers SQLite migrations. The tests use temporary databases and replace the provider response after token validation.
 
 ## Initial deployment
 
