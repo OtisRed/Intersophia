@@ -1,20 +1,23 @@
 """Invite-only member accounts for Intersophia."""
-import hashlib
 import os
 import re
 import secrets
-import sqlite3
 import struct
 import time
 from io import BytesIO
-from pathlib import Path
 
 import click
 from authlib.integrations.flask_client import OAuth
 from authlib.integrations.base_client import OAuthError
-from flask import Flask, Response, abort, g, redirect, render_template, request, send_file, session, url_for
+from flask import Flask, Response, abort, redirect, render_template, request, send_file, session, url_for
 from itsdangerous import BadData, URLSafeTimedSerializer
 from werkzeug.middleware.proxy_fix import ProxyFix
+
+from backend import invitations
+from backend.invitations import digest, gmail
+from storage.accounts import find_account as account
+from storage.database import close_db, get_db as db, initialize_db
+from storage.invitations import mark_used
 
 from github_annotations import REPO, GitHubPublisher, GitHubRejected, public_text, redact
 from topic_attachments import (
@@ -22,15 +25,10 @@ from topic_attachments import (
     parse_topic_attachments, save_topic_attachments,
 )
 
-GMAIL = re.compile(r"[a-z0-9][a-z0-9.]{0,62}[a-z0-9]@gmail\.com|[a-z0-9]@gmail\.com")
-INVITES_PER_DAY = 10
-INVITE_HOURS = 48
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 DISCOVERY = "https://accounts.google.com/.well-known/openid-configuration"
 ROLE_LABELS = {"member": "Członek SKN", "board": "Zarząd", "guardian": "Opiekun"}
 INVITATION_LABELS = {"active": "Aktywne", "used": "Wykorzystane", "expired": "Wygasłe", "revoked": "Cofnięte"}
-INVITATION_MANAGERS = {"board", "guardian"}
-INVITATION_SCOPE = "(? OR issuer.user_id=?)"
 TOPIC_MODERATORS = {"board", "guardian"}
 ANNOTATION_IMAGE_LIMIT = 512 * 1024
 ANNOTATION_KEY = re.compile(r"[a-z0-9-]{1,100}")
@@ -67,138 +65,6 @@ PANEL_ANNOTATION_PATHS = {
     "panel:members": "/panel?widok=czlonkowie", "panel:profile": "/panel?widok=profil",
     "panel:profile-edit": "/panel?widok=moj-profil",
 }
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY,
-    google_sub TEXT NOT NULL UNIQUE,
-    email TEXT NOT NULL UNIQUE,
-    name TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS member_profiles (
-    user_id INTEGER PRIMARY KEY REFERENCES users(id),
-    study TEXT NOT NULL DEFAULT '',
-    interests TEXT NOT NULL DEFAULT '',
-    bio TEXT NOT NULL DEFAULT '',
-    photo BLOB
-);
-CREATE TABLE IF NOT EXISTS annotations (
-    id INTEGER PRIMARY KEY,
-    author_id INTEGER NOT NULL REFERENCES users(id),
-    draft_key TEXT NOT NULL,
-    view TEXT NOT NULL,
-    target TEXT NOT NULL,
-    path TEXT NOT NULL,
-    comment TEXT NOT NULL,
-    image BLOB NOT NULL,
-    created_at INTEGER NOT NULL,
-    UNIQUE(author_id, draft_key)
-);
-CREATE INDEX IF NOT EXISTS annotations_view ON annotations(view, id);
-CREATE TABLE IF NOT EXISTS annotation_replies (
-    id INTEGER PRIMARY KEY,
-    annotation_id INTEGER NOT NULL REFERENCES annotations(id),
-    author_id INTEGER NOT NULL REFERENCES users(id),
-    draft_key TEXT NOT NULL,
-    comment TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    UNIQUE(annotation_id, author_id, draft_key)
-);
-CREATE INDEX IF NOT EXISTS annotation_reply_order ON annotation_replies(annotation_id, id);
-CREATE TABLE IF NOT EXISTS annotation_closures (
-    annotation_id INTEGER PRIMARY KEY REFERENCES annotations(id),
-    closed_by INTEGER NOT NULL REFERENCES users(id),
-    closed_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS annotation_publications (
-    annotation_id INTEGER PRIMARY KEY REFERENCES annotations(id),
-    public_key TEXT NOT NULL UNIQUE,
-    image BLOB NOT NULL,
-    requested_at INTEGER NOT NULL,
-    state TEXT NOT NULL CHECK (state IN ('sending', 'checking', 'failed', 'published')),
-    issue_number INTEGER
-);
-CREATE TABLE IF NOT EXISTS user_access (
-    user_id INTEGER PRIMARY KEY REFERENCES users(id),
-    role TEXT NOT NULL CHECK (role IN ('member', 'board', 'guardian')),
-    revoked_at INTEGER
-);
-CREATE UNIQUE INDEX IF NOT EXISTS one_guardian ON user_access(role) WHERE role='guardian';
-CREATE TABLE IF NOT EXISTS invitations (
-    digest TEXT PRIMARY KEY,
-    email TEXT NOT NULL,
-    expires_at INTEGER NOT NULL,
-    used_by INTEGER REFERENCES users(id)
-);
-CREATE TABLE IF NOT EXISTS invitation_issuers (
-    digest TEXT PRIMARY KEY REFERENCES invitations(digest),
-    user_id INTEGER NOT NULL REFERENCES users(id),
-    created_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS invitation_issuer_time ON invitation_issuers(user_id, created_at);
-CREATE TABLE IF NOT EXISTS invitation_revocations (
-    digest TEXT PRIMARY KEY REFERENCES invitations(digest),
-    revoked_by INTEGER NOT NULL REFERENCES users(id),
-    revoked_at INTEGER NOT NULL
-);
-CREATE TRIGGER IF NOT EXISTS expire_revoked_invitation
-AFTER INSERT ON invitation_revocations
-BEGIN
-    UPDATE invitations SET expires_at=MIN(expires_at, NEW.revoked_at) WHERE digest=NEW.digest;
-END;
-CREATE TABLE IF NOT EXISTS welcome_acknowledgements (
-    user_id INTEGER PRIMARY KEY REFERENCES users(id)
-);
-CREATE TABLE IF NOT EXISTS meeting_topics (
-    id INTEGER PRIMARY KEY,
-    author_id INTEGER NOT NULL REFERENCES users(id),
-    draft_key TEXT NOT NULL,
-    title TEXT NOT NULL,
-    description TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    UNIQUE(author_id, draft_key)
-);
-CREATE TABLE IF NOT EXISTS meeting_topic_likes (
-    topic_id INTEGER NOT NULL REFERENCES meeting_topics(id) ON DELETE CASCADE,
-    user_id INTEGER NOT NULL REFERENCES users(id),
-    PRIMARY KEY(topic_id, user_id)
-);
-CREATE TABLE IF NOT EXISTS meeting_topic_states (
-    topic_id INTEGER PRIMARY KEY REFERENCES meeting_topics(id) ON DELETE CASCADE,
-    state TEXT NOT NULL CHECK (state IN ('hidden', 'deleted'))
-);
-CREATE TABLE IF NOT EXISTS meeting_topic_publications (
-    topic_id INTEGER PRIMARY KEY REFERENCES meeting_topics(id) ON DELETE CASCADE,
-    published_by INTEGER NOT NULL REFERENCES users(id),
-    published_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS meeting_topic_attachments (
-    topic_id INTEGER NOT NULL REFERENCES meeting_topics(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL CHECK (kind IN ('reading', 'photo')),
-    url TEXT,
-    filename TEXT,
-    media_type TEXT,
-    content BLOB,
-    PRIMARY KEY (topic_id, kind),
-    CHECK ((kind='reading' AND url IS NOT NULL AND filename IS NULL AND media_type IS NULL AND content IS NULL)
-           OR (url IS NULL AND filename IS NOT NULL AND media_type IS NOT NULL AND content IS NOT NULL))
-);
-CREATE TABLE IF NOT EXISTS declarations (
-    user_id INTEGER PRIMARY KEY REFERENCES users(id),
-    name TEXT NOT NULL,
-    submitted_at INTEGER NOT NULL
-);
-"""
-
-
-def gmail(value):
-    email = value.strip().lower() if isinstance(value, str) else ""
-    return email if GMAIL.fullmatch(email) else None
-
-
-def digest(token):
-    return hashlib.sha256(token.encode("ascii")).hexdigest()
-
-
 def annotation_path(view, target):
     if view in PANEL_ANNOTATION_TARGETS:
         if target in PANEL_HEADER_TARGETS or target in PANEL_ANNOTATION_TARGETS[view] or (
@@ -289,18 +155,7 @@ def create_app(settings=None):
         client_kwargs={"scope": "openid email profile", "code_challenge_method": "S256"},
     )
 
-    def db():
-        if "db" not in g:
-            g.db = sqlite3.connect(app.config["DATABASE"], timeout=5)
-            g.db.row_factory = sqlite3.Row
-            g.db.execute("PRAGMA foreign_keys = ON")
-        return g.db
-
-    @app.teardown_appcontext
-    def close_db(_error):
-        connection = g.pop("db", None)
-        if connection:
-            connection.close()
+    app.teardown_appcontext(close_db)
 
     @app.after_request
     def private_response(response):
@@ -319,14 +174,6 @@ def create_app(settings=None):
         supplied = request.form.get("csrf", "").encode("utf-8")
         if not session.get("csrf") or not secrets.compare_digest(supplied, session["csrf"].encode("ascii")):
             abort(400)
-
-    def account(connection, key, value):
-        match = {"id": "u.id", "google_sub": "u.google_sub", "email": "u.email"}[key]
-        return connection.execute(
-            "SELECT u.*, COALESCE(a.role, 'member') AS role, a.revoked_at "
-            f"FROM users u LEFT JOIN user_access a ON a.user_id=u.id WHERE {match}=?",
-            (value,),
-        ).fetchone()
 
     def logged_in():
         user_id = session.get("user_id")
@@ -603,12 +450,6 @@ def create_app(settings=None):
         )
         return {"items": [dict(row) for row in entries]}
 
-    def invitation(connection, hashed):
-        return connection.execute(
-            "SELECT * FROM invitations WHERE digest=? AND used_by IS NULL AND expires_at>?",
-            (hashed, int(time.time())),
-        ).fetchone() if hashed else None
-
     def login_page(error=None, status=200):
         return render_template("login.html", error=error, csrf=csrf_token()), status
 
@@ -625,7 +466,7 @@ def create_app(settings=None):
         if logged_in():
             return redirect(url_for("panel"), code=303)
         session.pop("invitation", None)
-        if not TOKEN.fullmatch(token) or not invitation(db(), digest(token)):
+        if not TOKEN.fullmatch(token) or not invitations.find_active(db(), digest(token)):
             return login_page("Ten link jest już nieważny. Poproś o nowe zaproszenie.", 410)
         session["invitation"] = digest(token)
         return redirect(url_for("login"), code=303)
@@ -635,7 +476,7 @@ def create_app(settings=None):
         require_csrf()
         if not app.config["GOOGLE_CLIENT_ID"] or not app.config["GOOGLE_CLIENT_SECRET"]:
             return login_page("Logowanie Google nie jest jeszcze skonfigurowane.", 503)
-        chosen = invitation(db(), session.get("invitation"))
+        chosen = invitations.find_active(db(), session.get("invitation"))
         if session.get("invitation") and not chosen:
             session.pop("invitation", None)
             return login_page("Ten link jest już nieważny. Poproś o nowe zaproszenie.", 410)
@@ -659,7 +500,7 @@ def create_app(settings=None):
         connection.execute("BEGIN IMMEDIATE")
         with connection:
             hashed = session.get("invitation")
-            invite = invitation(connection, hashed)
+            invite = invitations.find_active(connection, hashed)
             if hashed and not invite:
                 session.pop("invitation", None)
                 return login_page("Ten link jest już nieważny. Poproś o nowe zaproszenie.", 410)
@@ -680,56 +521,28 @@ def create_app(settings=None):
                     return access_denied()
                 user_id = user["id"]
             if invite:
-                connection.execute("UPDATE invitations SET used_by=? WHERE digest=?", (user_id, hashed))
+                mark_used(connection, hashed, user_id)
         session.clear()
         session["user_id"] = user_id
         session.permanent = True
         return redirect(url_for("panel"), code=303)
 
-    def new_invitation(connection, email, hours):
-        token = secrets.token_urlsafe(32)
-        hashed = digest(token)
-        connection.execute("INSERT INTO invitations VALUES (?, ?, ?, NULL)",
-                           (hashed, email, int(time.time()) + hours * 3600))
-        return hashed, app.config["PUBLIC_ORIGIN"].rstrip("/") + "/zaproszenie/" + token
-
-    def list_invitations(connection, user, status):
-        return connection.execute(
-            "WITH scoped AS (SELECT i.digest, i.email, u.email AS issuer_email, "
-            "COALESCE(issuer.created_at, i.expires_at) AS sort_time, "
-            "CASE WHEN i.used_by IS NOT NULL THEN 'used' "
-            "WHEN r.digest IS NOT NULL THEN 'revoked' "
-            "WHEN i.expires_at<=? THEN 'expired' ELSE 'active' END AS status "
-            "FROM invitations i LEFT JOIN invitation_issuers issuer ON issuer.digest=i.digest "
-            "LEFT JOIN users u ON u.id=issuer.user_id "
-            "LEFT JOIN invitation_revocations r ON r.digest=i.digest "
-            f"WHERE {INVITATION_SCOPE}) "
-            "SELECT digest, email, issuer_email, status FROM scoped "
-            "WHERE (?='all' OR status=?) ORDER BY sort_time DESC, digest",
-            (int(time.time()), user["role"] in INVITATION_MANAGERS, user["id"], status, status),
-        ).fetchall()
-
-    def revoke_invitation(connection, status):
+    def revoke_invitation(connection, user, status):
         invitation_id = request.form.get("invitation_id", "")
         if not re.fullmatch(r"[0-9a-f]{64}", invitation_id):
             abort(400)
-        connection.execute("BEGIN IMMEDIATE")
-        with connection:
-            actor = logged_in()
-            if actor is None:
-                return redirect(url_for("login"), code=303)
-            now = int(time.time())
-            changed = connection.execute(
-                "INSERT INTO invitation_revocations (digest, revoked_by, revoked_at) "
-                "SELECT i.digest, ?, ? FROM invitations i "
-                "LEFT JOIN invitation_issuers issuer ON issuer.digest=i.digest "
-                f"WHERE {INVITATION_SCOPE} AND i.digest=? AND i.used_by IS NULL AND i.expires_at>?",
-                (actor["id"], now, actor["role"] in INVITATION_MANAGERS, actor["id"], invitation_id, now),
-            ).rowcount
-            if not changed:
-                abort(404, "Nie ma aktywnego zaproszenia, które możesz cofnąć.")
+        try:
+            changed = invitations.revoke(connection, user["id"], invitation_id)
+        except invitations.InactiveMember:
+            session.clear()
+            return redirect(url_for("login"), code=303)
+        if not changed:
+            abort(404, "Nie ma aktywnego zaproszenia, które możesz cofnąć.")
         return redirect(url_for("panel", widok="czlonkowie", status=status if status != "active" else None,
                                 _anchor="invitations-title"), code=303)
+
+    def invitation_link(token):
+        return app.config["PUBLIC_ORIGIN"].rstrip("/") + "/zaproszenie/" + token
 
     def manage_access(connection, action):
         target_id = request.form.get("user_id", type=int)
@@ -1017,7 +830,7 @@ def create_app(settings=None):
             return member_profiles_panel(connection, user, panel_view)
 
         def view(error=None, link=None, email="", status=200):
-            members = invitations = ()
+            members = visible_invites = ()
             if acknowledged:
                 members = connection.execute(
                     "SELECT u.id, u.name, COALESCE(a.role, 'member') AS role, "
@@ -1029,14 +842,14 @@ def create_app(settings=None):
                     "ORDER BY NULLIF(TRIM(u.name),'') IS NULL, u.name COLLATE NOCASE, u.id",
                     (removed_view,),
                 ).fetchall()
-                invitations = list_invitations(connection, user, invitation_status)
+                visible_invites = invitations.list_visible(connection, user, invitation_status)
             return render_template("member.html", welcome=not acknowledged, csrf=csrf_token(),
                                    error=error, invite_link=link, invite_email=email,
                                    user=user, role_labels=ROLE_LABELS, member_profile_view="czlonkowie",
                                    members=members, removed_view=removed_view,
-                                   invitations=invitations, invitation_labels=INVITATION_LABELS,
+                                   invitations=visible_invites, invitation_labels=INVITATION_LABELS,
                                    invitation_status=invitation_status,
-                                   show_invitation_issuers=user["role"] in INVITATION_MANAGERS), status
+                                   show_invitation_issuers=invitations.can_manage_all(user)), status
 
         if request.method in {"GET", "HEAD"}:
             if access_view and acknowledged:
@@ -1049,7 +862,7 @@ def create_app(settings=None):
         if action == "revoke-invitation":
             if not acknowledged:
                 abort(403)
-            return revoke_invitation(connection, invitation_status)
+            return revoke_invitation(connection, user, invitation_status)
         if action in {"grant-board", "remove-board", "revoke-access"}:
             if not acknowledged:
                 abort(403)
@@ -1067,29 +880,15 @@ def create_app(settings=None):
         if not email:
             return view("Podaj poprawny adres Gmail.", status=400)
 
-        connection.execute("BEGIN IMMEDIATE")
-        with connection:
-            if logged_in() is None:
-                return redirect(url_for("login"), code=303)
-            now = int(time.time())
-            issued = connection.execute(
-                "SELECT count(*) FROM invitation_issuers WHERE user_id=? AND created_at>?",
-                (user["id"], now - 86400),
-            ).fetchone()[0]
-            if issued >= INVITES_PER_DAY:
-                return view("Limit 10 zaproszeń w ciągu 24 godzin został wykorzystany. Spróbuj później.",
-                            email=email, status=429)
-            # A regenerated link replaces only this member's pending link for the same Gmail.
-            connection.execute(
-                "INSERT INTO invitation_revocations (digest, revoked_by, revoked_at) "
-                "SELECT i.digest, issuer.user_id, ? FROM invitations i "
-                "JOIN invitation_issuers issuer ON issuer.digest=i.digest "
-                "WHERE issuer.user_id=? AND i.email=? AND i.used_by IS NULL AND i.expires_at>?",
-                (now, user["id"], email, now),
-            )
-            hashed, link = new_invitation(connection, email, INVITE_HOURS)
-            connection.execute("INSERT INTO invitation_issuers VALUES (?, ?, ?)", (hashed, user["id"], now))
-        return view(link=link, email=email)
+        try:
+            token = invitations.issue_for_member(connection, user["id"], email)
+        except invitations.InactiveMember:
+            session.clear()
+            return redirect(url_for("login"), code=303)
+        except invitations.InvitationLimitReached:
+            return view("Limit 10 zaproszeń w ciągu 24 godzin został wykorzystany. Spróbuj później.",
+                        email=email, status=429)
+        return view(link=invitation_link(token), email=email)
 
     @app.post("/wyloguj")
     def logout():
@@ -1117,8 +916,7 @@ def create_app(settings=None):
 
     @app.cli.command("init-db")
     def init_db():
-        Path(app.config["DATABASE"]).parent.mkdir(parents=True, exist_ok=True)
-        db().executescript(SCHEMA)
+        initialize_db()
 
     @app.cli.command("bootstrap-guardian")
     @click.argument("email")
@@ -1149,8 +947,7 @@ def create_app(settings=None):
         email = gmail(email)
         if not email:
             raise click.ClickException("Enter a Gmail address.")
-        with db():
-            _, link = new_invitation(db(), email, hours)
-        click.echo(link)
+        token = invitations.issue_from_cli(db(), email, hours)
+        click.echo(invitation_link(token))
 
     return app
