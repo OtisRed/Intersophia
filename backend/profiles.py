@@ -1,17 +1,20 @@
 """Private member profiles and member directory."""
 from io import BytesIO
 
-from flask import abort, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, abort, redirect, render_template, request, send_file, url_for
 
 from backend.member_session import ROLE_LABELS, csrf_token, logged_in, require_csrf
 from backend.topic_attachments import TOPIC_FILE_LIMIT, TOPIC_FILE_LIMIT_MB, normalized_photo
 from database import profiles as repository
 from database.database import transaction
 
+blueprint = Blueprint("profiles", __name__)
+
 MEMBER_NAME_LIMIT = 120
 PROFILE_LIMITS = {"name": MEMBER_NAME_LIMIT, "study": 120, "interests": 300, "bio": 1000}
 
 
+@blueprint.endpoint("profiles.panel")
 def member_profiles_panel(connection, user, panel_view):
     reading = request.method in {"GET", "HEAD"}
 
@@ -64,11 +67,11 @@ def member_profiles_panel(connection, user, panel_view):
     with transaction(connection, write=True):
         actor = logged_in()
         if actor is None:
-            return redirect(url_for("login"), code=303)
+            return redirect(url_for("accounts.login"), code=303)
         if "name" in request.form:
             repository.save_name(connection, fields["name"], actor["id"])
         replace_photo = bool(upload or request.form.get("remove_photo"))
         repository.save_profile(
             connection, actor["id"], fields["study"], fields["interests"], fields["bio"], photo, replace_photo,
         )
-    return redirect(url_for("panel", widok="profil", czlonek=actor["id"]), code=303)
+    return redirect(url_for("panel.index", widok="profil", czlonek=actor["id"]), code=303)

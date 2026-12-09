@@ -1,4 +1,4 @@
-<form class="membership-logout" method="post" action="{{ url_for('logout') }}">
+<form class="membership-logout" method="post" action="{{ url_for('accounts.logout') }}">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <button type="submit" aria-label="Wyloguj" data-annotation-target="panel-logout">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"

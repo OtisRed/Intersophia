@@ -17,7 +17,7 @@
 {% block content %}
 <h1 id="title" data-annotation-target="welcome-title">Witaj w Intersophii</h1>
 <p class="membership-copy" data-annotation-target="community-rules">Tu pojawią się zasady naszej społeczności.</p>
-<form method="post" action="{{ url_for('panel') }}">
+<form method="post" action="{{ url_for('panel.index') }}">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="action" value="welcome">
   <button class="membership-action membership-send" type="submit" data-annotation-target="welcome-acknowledge">Rozumiem</button>

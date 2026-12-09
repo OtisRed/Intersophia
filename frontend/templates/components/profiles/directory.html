@@ -4,8 +4,8 @@
       <h2 id="members-title" data-annotation-target="members-title">Członkowie koła</h2>
       {% if user.role == 'guardian' %}
       <nav class="member-account-filter" aria-label="Lista członków" data-annotation-target="member-filter">
-        <a href="{{ url_for('panel', widok='czlonkowie') }}" data-annotation-target="member-filter-active"{% if not removed_view %} aria-current="page"{% endif %}>Aktywni</a>
-        <a href="{{ url_for('panel', widok='czlonkowie', czlonkowie='usunieci') }}" data-annotation-target="member-filter-removed"{% if removed_view %} aria-current="page"{% endif %}>Usunięci</a>
+        <a href="{{ url_for('panel.index', widok='czlonkowie') }}" data-annotation-target="member-filter-active"{% if not removed_view %} aria-current="page"{% endif %}>Aktywni</a>
+        <a href="{{ url_for('panel.index', widok='czlonkowie', czlonkowie='usunieci') }}" data-annotation-target="member-filter-removed"{% if removed_view %} aria-current="page"{% endif %}>Usunięci</a>
       </nav>
       {% endif %}
     </div>
@@ -21,7 +21,7 @@
           </span>
         </div>
         {% else %}
-        <a class="member-directory-person" href="{{ url_for('panel', widok='profil', czlonek=member.id) }}">
+        <a class="member-directory-person" href="{{ url_for('panel.index', widok='profil', czlonek=member.id) }}">
           {{ avatar(member) }}
           <span>
             <strong>{{ member.name or 'Członek SKN' }}</strong>

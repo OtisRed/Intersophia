@@ -1,16 +1,16 @@
       <li>
         <h3>{{ topic.title }}</h3>
         <p class="topic-description">{{ topic.description }}</p>
-        <p class="topic-author">Zgłasza {% if topic.author_active %}<a href="{{ url_for('panel', widok='profil', czlonek=topic.author_id) }}">{{ topic.author }}</a>{% else %}{{ topic.author }}{% endif %}</p>
+        <p class="topic-author">Zgłasza {% if topic.author_active %}<a href="{{ url_for('panel.index', widok='profil', czlonek=topic.author_id) }}">{{ topic.author }}</a>{% else %}{{ topic.author }}{% endif %}</p>
         {% if topic.reading_url %}
         <a class="topic-attachment" href="{{ topic.reading_url }}" target="_blank" rel="noopener noreferrer">Otwórz materiał do przeczytania</a>
         {% elif topic.reading_filename %}
-        <a class="topic-attachment" href="{{ url_for('panel', widok='tematy', temat=topic.id, zalacznik='reading') }}">
+        <a class="topic-attachment" href="{{ url_for('panel.index', widok='tematy', temat=topic.id, zalacznik='reading') }}">
           Pobierz materiał · {{ topic.reading_filename }}
         </a>
         {% endif %}
         {% if topic.photo_filename %}
-        {% set photo_url = url_for('panel', widok='tematy', temat=topic.id, zalacznik='photo') %}
+        {% set photo_url = url_for('panel.index', widok='tematy', temat=topic.id, zalacznik='photo') %}
         <a class="topic-attachment topic-photo" href="{{ photo_url }}" download="{{ topic.photo_filename }}">
           <img src="{{ photo_url }}" alt="" loading="lazy">
           Pobierz zdjęcie do zapowiedzi

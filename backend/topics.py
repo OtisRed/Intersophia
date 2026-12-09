@@ -3,7 +3,7 @@ import secrets
 import time
 from io import BytesIO
 
-from flask import abort, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, abort, redirect, render_template, request, send_file, url_for
 
 from backend.member_session import ROLE_LABELS, TOKEN, csrf_token, logged_in, require_csrf
 from backend.topic_attachments import (
@@ -13,21 +13,24 @@ from database import topics as repository
 from database.database import transaction
 from database.statuses import TopicStatus
 
+blueprint = Blueprint("topics", __name__)
+
 TOPIC_MODERATORS = {"board", "guardian"}
 TOPIC_TITLE_LIMIT = 120
 TOPIC_DESCRIPTION_LIMIT = 1200
 
 
-def topics_panel(connection, user):
-    topics_url = url_for("panel", widok="tematy")
-    published_url = url_for("panel", widok="tematy", stan="opublikowane")
+@blueprint.endpoint("topics.panel")
+def topics_panel(connection, user, _panel_view):
+    topics_url = url_for("panel.index", widok="tematy")
+    published_url = url_for("panel.index", widok="tematy", stan="opublikowane")
     view_state = {
         "ukryte": TopicStatus.HIDDEN,
         "opublikowane": TopicStatus.PUBLISHED,
     }.get(request.args.get("stan"), TopicStatus.ACTIVE)
     return_url = {
         TopicStatus.ACTIVE: topics_url,
-        TopicStatus.HIDDEN: url_for("panel", widok="tematy", stan="ukryte"),
+        TopicStatus.HIDDEN: url_for("panel.index", widok="tematy", stan="ukryte"),
         TopicStatus.PUBLISHED: published_url,
     }[view_state]
     moderator = user["role"] in TOPIC_MODERATORS
@@ -100,7 +103,7 @@ def topics_panel(connection, user):
     with transaction(connection, write=True):
         actor = logged_in()
         if actor is None:
-            return redirect(url_for("login"), code=303)
+            return redirect(url_for("accounts.login"), code=303)
         if action == "create-topic":
             created_id = repository.create_topic(connection, actor["id"], draft, title, description, int(time.time()))
             if created_id is not None:
