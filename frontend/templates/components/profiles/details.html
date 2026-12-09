@@ -1,0 +1,21 @@
+<section class="membership-card member-content" aria-labelledby="member-profile-title">
+  <a class="member-directory-action" href="{{ url_for('panel', widok='czlonkowie') }}" data-annotation-target="member-profile-back">Wróć do członków</a>
+  <div class="member-profile-summary" data-annotation-private>
+    {{ avatar(profile) }}
+    <div>
+      <h2 id="member-profile-title">{{ profile.name or 'Członek SKN' }}</h2>
+      <p class="member-directory-meta">{{ role_labels[profile.role] }}</p>
+      {% if profile_email %}<p class="member-directory-meta">{{ profile_email }}</p>{% endif %}
+    </div>
+  </div>
+  {% if profile.study or profile.interests or profile.bio %}
+  <dl class="member-profile-details" data-annotation-private>
+    {% if profile.study %}<dt>Kierunek studiów</dt><dd>{{ profile.study }}</dd>{% endif %}
+    {% if profile.interests %}<dt>Zainteresowania</dt><dd>{{ profile.interests }}</dd>{% endif %}
+    {% if profile.bio %}<dt>Krótki opis</dt><dd>{{ profile.bio }}</dd>{% endif %}
+  </dl>
+  {% endif %}
+  {% if profile.id == user.id %}
+  <a class="member-directory-action" href="{{ url_for('panel', widok='moj-profil') }}">Edytuj mój profil</a>
+  {% endif %}
+</section>

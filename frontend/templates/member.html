@@ -5,17 +5,7 @@
 <script type="module" src="/assets/js/annotations.js"></script>
 {% if welcome %}{{ super() }}{% else %}
 <main class="membership-main member-layout">
-  <aside class="member-sidebar">
-    <h1 data-annotation-target="member-panel">Panel członka koła</h1>
-    <p class="member-role">{{ role_labels[user.role] }}</p>
-    <nav aria-label="Panel członka" data-annotation-target="member-nav">
-      <ul>
-        <li><a href="{{ url_for('panel', widok='tematy') }}" data-annotation-target="member-nav-topics"{% if topics_view %} aria-current="page"{% endif %}>Tematy</a></li>
-        <li><a href="{{ url_for('panel', widok='czlonkowie') }}" data-annotation-target="member-nav-members"{% if member_profile_view == 'czlonkowie' %} aria-current="page"{% endif %}>Członkowie</a></li>
-        <li><a href="{{ url_for('panel', widok='moj-profil') }}" data-annotation-target="member-nav-profile"{% if member_profile_view == 'moj-profil' %} aria-current="page"{% endif %}>Mój profil</a></li>
-      </ul>
-    </nav>
-  </aside>
+  {% include "components/panel/sidebar.html" %}
   {% if topics_view %}
   {% include "member-topics.html" %}
   {% else %}
