@@ -4,8 +4,8 @@ import re
 import secrets
 import time
 
-from storage import invitations as repository
-from storage.accounts import find_account
+from database import invitations as repository
+from database.accounts import find_account
 
 GMAIL = re.compile(r"[a-z0-9][a-z0-9.]{0,62}[a-z0-9]@gmail\.com|[a-z0-9]@gmail\.com")
 INVITES_PER_DAY = 10

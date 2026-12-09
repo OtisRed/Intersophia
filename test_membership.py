@@ -12,13 +12,14 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
-from github_annotations import API, ISSUES, GitHubPublisher
-from membership import create_app, digest
-from topic_attachments import TOPIC_FILE_LIMIT
+from backend.github_annotations import API, ISSUES, GitHubPublisher
+from backend.invitations import digest
+from membership import create_app
+from backend.topic_attachments import TOPIC_FILE_LIMIT
 
 
 class GitHubPublisherTests(unittest.TestCase):
-    @patch("github_annotations.requests.get")
+    @patch("backend.github_annotations.requests.get")
     def test_find_checks_authenticated_app_when_issue_only_has_bot_author(self, get):
         marker = "<!-- intersophia-publication:test-marker -->"
         publisher = GitHubPublisher("123", "456", "unused.pem")
@@ -46,7 +47,7 @@ class GitHubPublisherTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in get.call_args_list], [ISSUES, f"{API}/app"])
         self.assertEqual(get.call_args.kwargs["headers"], {"Authorization": "app"})
 
-    @patch("github_annotations.requests.get")
+    @patch("backend.github_annotations.requests.get")
     def test_find_accepts_explicit_matching_app_without_bot_lookup(self, get):
         marker = "<!-- intersophia-publication:test-marker -->"
         publisher = GitHubPublisher("123", "456", "unused.pem")
