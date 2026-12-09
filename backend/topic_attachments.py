@@ -91,17 +91,3 @@ def parse_topic_attachments(form, files):
     elif form.get("remove_photo"):
         changes["photo"] = None
     return changes
-
-
-def save_topic_attachments(connection, topic_id, changes):
-    for kind, attachment in changes.items():
-        if attachment is None:
-            connection.execute("DELETE FROM meeting_topic_attachments WHERE topic_id=? AND kind=?",
-                               (topic_id, kind))
-        else:
-            connection.execute(
-                "INSERT INTO meeting_topic_attachments (topic_id,kind,url,filename,media_type,content) "
-                "VALUES (?,?,?,?,?,?) ON CONFLICT(topic_id,kind) DO UPDATE SET "
-                "url=excluded.url, filename=excluded.filename, media_type=excluded.media_type, content=excluded.content",
-                (topic_id, kind, *attachment),
-            )

@@ -1,10 +1,11 @@
 """SQLite connection lifecycle and schema initialization."""
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 from flask import current_app, g
 
-SCHEMA_FILE = Path(__file__).with_name("schema.sql")
+from database.migrate import migrate
 
 
 def get_db():
@@ -22,6 +23,29 @@ def close_db(_error):
         connection.close()
 
 
+@contextmanager
+def transaction(connection, *, write=False):
+    with connection:
+        connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        yield
+
+
 def initialize_db():
     Path(current_app.config["DATABASE"]).parent.mkdir(parents=True, exist_ok=True)
-    get_db().executescript(SCHEMA_FILE.read_text(encoding="utf-8"))
+    migrate(get_db())
+
+
+def check_schema(connection):
+    connection.execute("SELECT count(*) FROM welcome_acknowledgements").fetchone()
+    connection.execute("SELECT role FROM user_access LIMIT 1").fetchone()
+    connection.execute("SELECT digest FROM invitation_revocations LIMIT 1").fetchone()
+    connection.execute("SELECT id FROM annotations LIMIT 1").fetchone()
+    connection.execute("SELECT id FROM annotation_replies LIMIT 1").fetchone()
+    connection.execute("SELECT annotation_id FROM annotation_closures LIMIT 1").fetchone()
+    connection.execute("SELECT annotation_id FROM annotation_publications LIMIT 1").fetchone()
+    connection.execute("SELECT id FROM meeting_topics LIMIT 1").fetchone()
+    connection.execute("SELECT topic_id FROM meeting_topic_likes LIMIT 1").fetchone()
+    connection.execute("SELECT topic_id FROM meeting_topic_states LIMIT 1").fetchone()
+    connection.execute("SELECT topic_id FROM meeting_topic_publications LIMIT 1").fetchone()
+    connection.execute("SELECT topic_id FROM meeting_topic_attachments LIMIT 1").fetchone()
+    connection.execute("SELECT user_id FROM member_profiles LIMIT 1").fetchone()

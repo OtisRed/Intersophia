@@ -4,7 +4,7 @@ The application gives invited users basic member access when they log in. The fi
 
 ## Local verification
 
-Create a Python virtual environment, install `requirements.txt`, then run `python -m unittest -v test_membership`. The tests use a temporary database and replace the provider response after token validation.
+Create a Python virtual environment, install `requirements.txt`, then run `python -m unittest -v test_membership test_database_migrations`. The tests use a temporary database and replace the provider response after token validation.
 
 ## Initial deployment
 
@@ -19,7 +19,8 @@ Create a Python virtual environment, install `requirements.txt`, then run `pytho
 - When enabling production, point `/opt/intersophia-accounts/production-current` at the tested production release, then install `deploy/intersophia-accounts-production.service` and include `deploy/production-accounts.conf` in the production Nginx server block. The service uses loopback port 8092. Keep both environment files limited to the session key and OAuth credentials so they do not override the shared database path or the deployment origins.
 - Create `/etc/intersophia-accounts/production.env` as a root-owned mode-0600 file with a separate session key and production Google OAuth credentials. Register callback `https://intersophia.pl/auth/google/callback` and check the production HTTPS login before advertising it.
 - Existing accounts, roles, access blocks and welcome acknowledgements are shared. A member signs in once on the production domain with the same Google account. Existing invitations keep the hostname in their URLs and share a single usage and revocation history.
-- Test schema migrations and destructive scenarios on an isolated database. Back up the live SQLite file before migrations and keep migrations compatible with both running releases while both domains serve accounts.
+- Use `flask --app membership:create_app init-db` to apply pending migrations. The systemd unit also runs it before starting Flask. Version 1 adopts the previous schema by running its idempotent DDL in a transaction. SQLite records the version in `PRAGMA user_version`.
+- Name future migrations `0002_description.sql`, `0003_description.sql`, and so on. Terminate each statement with a semicolon and leave transaction control to the migration runner. Test migrations on an isolated backup and back up the live SQLite file before changing the schema. Keep changes compatible with both running releases while both domains serve accounts.
 
 ## Publishing annotations to GitHub
 

@@ -7,8 +7,10 @@ from flask import abort, redirect, render_template, request, send_file, url_for
 
 from backend.member_session import ROLE_LABELS, TOKEN, csrf_token, logged_in, require_csrf
 from backend.topic_attachments import (
-    TOPIC_FILE_LIMIT_MB, TOPIC_LINK_LIMIT, TOPIC_UPLOAD_LIMIT, parse_topic_attachments, save_topic_attachments,
+    TOPIC_FILE_LIMIT_MB, TOPIC_LINK_LIMIT, TOPIC_UPLOAD_LIMIT, parse_topic_attachments,
 )
+from database import topics as repository
+from database.database import transaction
 
 TOPIC_MODERATORS = {"board", "guardian"}
 TOPIC_TITLE_LIMIT = 120
@@ -27,23 +29,7 @@ def topics_panel(connection, user):
     moderator = user["role"] in TOPIC_MODERATORS
 
     def view(error=None, title="", description="", draft=None, editing=None, reading_url=""):
-        topics = connection.execute(
-            "SELECT t.id, t.author_id, t.title, t.description, author_access.revoked_at IS NULL AS author_active, "
-            "COALESCE(NULLIF(u.name,''),'Członek SKN') AS author, "
-            "COUNT(l.user_id) AS likes, COALESCE(MAX(l.user_id=?), 0) AS liked, "
-            "reading.url AS reading_url, reading.filename AS reading_filename, photo.filename AS photo_filename "
-            "FROM meeting_topics t JOIN users u ON u.id=t.author_id "
-            "LEFT JOIN user_access author_access ON author_access.user_id=t.author_id "
-            "LEFT JOIN meeting_topic_likes l ON l.topic_id=t.id "
-            "LEFT JOIN meeting_topic_states s ON s.topic_id=t.id "
-            "LEFT JOIN meeting_topic_publications p ON p.topic_id=t.id "
-            "LEFT JOIN meeting_topic_attachments reading ON reading.topic_id=t.id AND reading.kind='reading' "
-            "LEFT JOIN meeting_topic_attachments photo ON photo.topic_id=t.id AND photo.kind='photo' "
-            "WHERE COALESCE(s.state, CASE WHEN p.topic_id IS NULL THEN 'active' ELSE 'published' END)=? "
-            "AND (?!='hidden' OR ? OR t.author_id=?) "
-            "GROUP BY t.id ORDER BY p.published_at DESC, likes DESC, t.id DESC",
-            (user["id"], view_state, view_state, moderator, user["id"]),
-        ).fetchall()
+        topics = repository.list_topics(connection, user["id"], view_state, moderator)
         return render_template("member.html", topics_view=True, user=user, role_labels=ROLE_LABELS,
                                csrf=csrf_token(), topics=topics, topic_error=error, topic_title=title,
                                topic_description=description, topic_draft=draft or secrets.token_urlsafe(32),
@@ -60,13 +46,7 @@ def topics_panel(connection, user):
             kind = request.args["zalacznik"]
             if kind not in {"reading", "photo"} or not topic_id or not 0 < topic_id <= 2**63 - 1:
                 abort(404)
-            attachment = connection.execute(
-                "SELECT a.filename, a.media_type, a.content FROM meeting_topic_attachments a "
-                "JOIN meeting_topics t ON t.id=a.topic_id LEFT JOIN meeting_topic_states s ON s.topic_id=t.id "
-                "WHERE a.topic_id=? AND a.kind=? AND a.filename IS NOT NULL "
-                "AND (s.state IS NULL OR (s.state='hidden' AND (? OR t.author_id=?)))",
-                (topic_id, kind, moderator, user["id"]),
-            ).fetchone()
+            attachment = repository.find_attachment(connection, topic_id, kind, moderator, user["id"])
             if attachment is None:
                 abort(404)
             return send_file(BytesIO(attachment["content"]), mimetype=attachment["media_type"],
@@ -87,11 +67,7 @@ def topics_panel(connection, user):
     description = request.form.get("description", "").strip()
 
     def get_topic():
-        topic = connection.execute(
-            "SELECT t.author_id, s.state, p.topic_id IS NOT NULL AS published FROM meeting_topics t "
-            "LEFT JOIN meeting_topic_states s ON s.topic_id=t.id "
-            "LEFT JOIN meeting_topic_publications p ON p.topic_id=t.id WHERE t.id=?", (topic_id,),
-        ).fetchone()
+        topic = repository.find_topic(connection, topic_id)
         if topic is None or topic["state"] == "deleted":
             abort(404)
         return topic
@@ -117,19 +93,14 @@ def topics_panel(connection, user):
                         draft, editing=topic_id if action == "edit-topic" else None,
                         reading_url=request.form.get("reading_url", "").strip()[:TOPIC_LINK_LIMIT])
 
-    connection.execute("BEGIN IMMEDIATE")
-    with connection:
+    with transaction(connection, write=True):
         actor = logged_in()
         if actor is None:
             return redirect(url_for("login"), code=303)
         if action == "create-topic":
-            created = connection.execute(
-                "INSERT INTO meeting_topics (author_id,draft_key,title,description,created_at) VALUES (?,?,?,?,?) "
-                "ON CONFLICT(author_id,draft_key) DO NOTHING",
-                (actor["id"], draft, title, description, int(time.time())),
-            )
-            if created.rowcount:
-                save_topic_attachments(connection, created.lastrowid, attachments)
+            created_id = repository.create_topic(connection, actor["id"], draft, title, description, int(time.time()))
+            if created_id is not None:
+                repository.save_topic_attachments(connection, created_id, attachments)
             return redirect(topics_url, code=303)
         topic = get_topic()
         owner = topic["author_id"] == actor["id"]
@@ -141,34 +112,24 @@ def topics_panel(connection, user):
         if action == "publish-topic":
             if topic["state"] == "hidden":
                 abort(409, "Przywróć temat przed oznaczeniem go jako opublikowany.")
-            connection.execute(
-                "INSERT INTO meeting_topic_publications (topic_id,published_by,published_at) VALUES (?,?,?) "
-                "ON CONFLICT(topic_id) DO NOTHING", (topic_id, actor["id"], int(time.time())),
-            )
+            repository.publish_topic(connection, topic_id, actor["id"], int(time.time()))
             return redirect(published_url, code=303)
         if topic["published"]:
             abort(409, "Temat jest już opublikowany.")
         if action == "edit-topic":
-            connection.execute("UPDATE meeting_topics SET title=?,description=? WHERE id=?",
-                               (title, description, topic_id))
-            save_topic_attachments(connection, topic_id, attachments)
+            repository.edit_topic(connection, title, description, topic_id)
+            repository.save_topic_attachments(connection, topic_id, attachments)
         elif action in {"hide-topic", "delete-topic"}:
             state = "hidden" if action == "hide-topic" else "deleted"
-            connection.execute(
-                "INSERT INTO meeting_topic_states VALUES (?,?) "
-                "ON CONFLICT(topic_id) DO UPDATE SET state=excluded.state", (topic_id, state),
-            )
+            repository.save_topic_state(connection, topic_id, state)
             if action == "delete-topic":
-                connection.execute("DELETE FROM meeting_topic_attachments WHERE topic_id=?", (topic_id,))
+                repository.delete_attachments(connection, topic_id)
         elif action == "show-topic":
-            connection.execute("DELETE FROM meeting_topic_states WHERE topic_id=? AND state='hidden'",
-                               (topic_id,))
+            repository.show_topic(connection, topic_id)
         elif topic["state"] == "hidden":
             abort(404)
         elif action == "like-topic":
-            connection.execute("INSERT INTO meeting_topic_likes VALUES (?,?) ON CONFLICT DO NOTHING",
-                               (topic_id, actor["id"]))
+            repository.like_topic(connection, topic_id, actor["id"])
         else:
-            connection.execute("DELETE FROM meeting_topic_likes WHERE topic_id=? AND user_id=?",
-                               (topic_id, actor["id"]))
+            repository.unlike_topic(connection, topic_id, actor["id"])
     return redirect(return_url, code=303)
