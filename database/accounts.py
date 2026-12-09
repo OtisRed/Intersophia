@@ -19,9 +19,9 @@ def email_exists(connection, email):
 
 def create_user(connection, subject, email, name):
     return connection.execute(
-        "INSERT INTO users(google_sub,email,name) VALUES (?,?,?)",
+        "INSERT INTO users(google_sub,email,name) VALUES (?,?,?) RETURNING id",
         (subject, email, name),
-    ).lastrowid
+    ).fetchone()["id"]
 
 
 def save_access(connection, user_id, role, revoked_at):
@@ -41,7 +41,7 @@ def welcome_acknowledged(connection, user_id):
 
 def acknowledge_welcome(connection, user_id):
     connection.execute(
-        "INSERT OR IGNORE INTO welcome_acknowledgements VALUES (?)",
+        "INSERT INTO welcome_acknowledgements (user_id) VALUES (?) ON CONFLICT DO NOTHING",
         (user_id,),
     )
 

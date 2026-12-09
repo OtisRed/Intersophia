@@ -220,7 +220,7 @@ def annotation_export(connection, annotation_id):
     except Exception:
         # The issue may have been accepted before the response was lost.
         number, state = None, AnnotationPublicationState.CHECKING
-    with connection:
+    with transaction(connection, write=True):
         repository.finish_publication(connection, state, number, annotation_id, public_key)
         row = repository.publication_status(connection, annotation_id)
     return export_status(row)

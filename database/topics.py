@@ -6,7 +6,7 @@ def list_topics(connection, viewer_id, state, moderator):
     return connection.execute(
         "SELECT t.id, t.author_id, t.title, t.description, author_access.revoked_at IS NULL AS author_active, "
         "COALESCE(NULLIF(u.name,''),'Członek SKN') AS author, "
-        "COUNT(l.user_id) AS likes, COALESCE(MAX(l.user_id=?), 0) AS liked, "
+        "COUNT(l.user_id) AS likes, MAX(CASE WHEN l.user_id=? THEN 1 ELSE 0 END) AS liked, "
         "reading.url AS reading_url, reading.filename AS reading_filename, photo.filename AS photo_filename "
         "FROM meeting_topics t JOIN users u ON u.id=t.author_id "
         "LEFT JOIN user_access author_access ON author_access.user_id=t.author_id "
@@ -17,7 +17,8 @@ def list_topics(connection, viewer_id, state, moderator):
         "LEFT JOIN meeting_topic_attachments photo ON photo.topic_id=t.id AND photo.kind='photo' "
         "WHERE COALESCE(s.state, CASE WHEN p.topic_id IS NULL THEN ? ELSE ? END)=? "
         "AND (?!=? OR ? OR t.author_id=?) "
-        "GROUP BY t.id ORDER BY p.published_at DESC, likes DESC, t.id DESC",
+        "GROUP BY t.id, u.name, author_access.revoked_at, reading.url, reading.filename, "
+        "photo.filename, p.published_at ORDER BY p.published_at DESC NULLS LAST, likes DESC, t.id DESC",
         (viewer_id, TopicStatus.ACTIVE, TopicStatus.PUBLISHED, state,
          state, TopicStatus.HIDDEN, moderator, viewer_id),
     ).fetchall()
@@ -43,12 +44,12 @@ def find_topic(connection, topic_id):
 
 
 def create_topic(connection, author_id, draft, title, description, created_at):
-    result = connection.execute(
+    row = connection.execute(
         "INSERT INTO meeting_topics (author_id,draft_key,title,description,created_at) VALUES (?,?,?,?,?) "
-        "ON CONFLICT(author_id,draft_key) DO NOTHING",
+        "ON CONFLICT(author_id,draft_key) DO NOTHING RETURNING id",
         (author_id, draft, title, description, created_at),
-    )
-    return result.lastrowid if result.rowcount else None
+    ).fetchone()
+    return row["id"] if row is not None else None
 
 
 def publish_topic(connection, topic_id, actor_id, published_at):

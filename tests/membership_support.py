@@ -16,6 +16,7 @@ class MembershipTestCase(unittest.TestCase):
         self.path = str(Path(scratch.name) / "test.sqlite")
         self.app = create_app({
             "TESTING": True, "SECRET_KEY": "test-only-not-a-secret-" * 2, "DATABASE": self.path,
+            "POSTGRES_DSN": None,
             "GOOGLE_CLIENT_ID": "test-client", "GOOGLE_CLIENT_SECRET": "test-secret",
         })
         result = self.app.test_cli_runner().invoke(args=["init-db"])

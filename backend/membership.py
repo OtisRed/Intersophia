@@ -15,6 +15,7 @@ def create_app(settings=None):
     app.config.from_mapping(
         SECRET_KEY=os.environ.get("INTERSOPHIA_SESSION_KEY"),
         DATABASE=os.environ.get("INTERSOPHIA_DB"),
+        POSTGRES_DSN=os.environ.get("INTERSOPHIA_POSTGRES_DSN"),
         GOOGLE_CLIENT_ID=os.environ.get("GOOGLE_CLIENT_ID"),
         GOOGLE_CLIENT_SECRET=os.environ.get("GOOGLE_CLIENT_SECRET"),
         PUBLIC_ORIGIN=os.environ.get("INTERSOPHIA_ORIGIN", "https://dev.intersophia.pl"),
@@ -30,7 +31,7 @@ def create_app(settings=None):
     )
     if settings:
         app.config.update(settings)
-    if not app.secret_key or len(app.secret_key) < 32 or not app.config["DATABASE"]:
+    if not app.secret_key or len(app.secret_key) < 32 or not (app.config["DATABASE"] or app.config["POSTGRES_DSN"]):
         raise RuntimeError("Configure a private session key (32+ characters) and database path")
     annotations.configure(app)
     app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1)

@@ -59,3 +59,11 @@ flask --app membership:create_app invite TEST_ACCOUNT@gmail.com --hours 48
 ```
 
 Share the output directly with the tester. Keep real invite links and account addresses out of PRs and logs. Run the browser smoke with the invited Google account and confirm that a different Gmail cannot claim it, “Rozumiem” opens the member panel, and the welcome screen is skipped after logout and login.
+
+## Moving dev from SQLite to PostgreSQL
+
+Use a dedicated database and service role for Intersophia. Set `INTERSOPHIA_POSTGRES_DSN` in the private staging service environment. A PostgreSQL DSN defaults to certificate and hostname verification. Configure the trusted CA as needed. The service uses SQLite when the DSN is absent.
+
+For cutover, stop the staging account service to freeze writes and take a consistent SQLite backup. In the new release with the destination DSN configured, run `python -m database.transfer /path/to/snapshot.sqlite --target-database <database>`. The transfer requires an empty destination and verifies all copied rows, including binary attachments. Run it from a protected environment and keep the original SQLite file intact.
+
+Start staging with the new release and verify account, topic and annotation operations. A rollback to SQLite after writes on PostgreSQL requires reconciling those writes first. Keep production credentials and deployment independent of the dev cutover.
