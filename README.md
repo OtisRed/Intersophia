@@ -11,7 +11,7 @@ Static FAQ landing page for the Intersophia student society. The project is fram
 
 ## Running locally
 
-No build step is required. Open `frontend/index.html` directly in a browser or serve the folder with any static server:
+No build step is required. Serve `frontend/` over HTTP to load the JavaScript modules and FAQ data:
 
 ```powershell
 npx serve frontend

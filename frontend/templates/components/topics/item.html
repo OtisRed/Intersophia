@@ -1,0 +1,72 @@
+      <li>
+        <h3>{{ topic.title }}</h3>
+        <p class="topic-description">{{ topic.description }}</p>
+        <p class="topic-author">Zgłasza {% if topic.author_active %}<a href="{{ url_for('panel', widok='profil', czlonek=topic.author_id) }}">{{ topic.author }}</a>{% else %}{{ topic.author }}{% endif %}</p>
+        {% if topic.reading_url %}
+        <a class="topic-attachment" href="{{ topic.reading_url }}" target="_blank" rel="noopener noreferrer">Otwórz materiał do przeczytania</a>
+        {% elif topic.reading_filename %}
+        <a class="topic-attachment" href="{{ url_for('panel', widok='tematy', temat=topic.id, zalacznik='reading') }}">
+          Pobierz materiał · {{ topic.reading_filename }}
+        </a>
+        {% endif %}
+        {% if topic.photo_filename %}
+        {% set photo_url = url_for('panel', widok='tematy', temat=topic.id, zalacznik='photo') %}
+        <a class="topic-attachment topic-photo" href="{{ photo_url }}" download="{{ topic.photo_filename }}">
+          <img src="{{ photo_url }}" alt="" loading="lazy">
+          Pobierz zdjęcie do zapowiedzi
+        </a>
+        {% endif %}
+        <div class="topic-votes">
+          <span class="topic-vote-count">Polubienia: {{ topic.likes }}</span>
+          {% if topic_view_state == 'active' %}
+          <form method="post" action="{{ topics_return_url }}">
+            {{ topic_post(topic.id) }}
+            <button type="submit" name="action" value="{{ 'unlike-topic' if topic.liked else 'like-topic' }}"
+                    class="topic-vote{% if topic.liked %} is-liked{% endif %}"
+                    aria-label="{{ 'Cofnij polubienie' if topic.liked else 'Polub' }}: {{ topic.title }}">
+              {{ 'Cofnij polubienie' if topic.liked else 'Polub' }}
+            </button>
+          </form>
+          {% endif %}
+          {% if topic_moderator and topic_view_state != 'published' %}
+          <form method="post" action="{{ topics_return_url }}">
+            {{ topic_post(topic.id) }}
+            <button type="submit" name="action" class="topic-vote" value="{{ 'show-topic' if topic_view_state == 'hidden' else 'hide-topic' }}"
+                    aria-label="{{ 'Przywróć temat' if topic_view_state == 'hidden' else 'Ukryj temat' }}: {{ topic.title }}">
+              {{ 'Przywróć' if topic_view_state == 'hidden' else 'Ukryj' }}
+            </button>
+          </form>
+          {% endif %}
+        </div>
+        {% if topic_moderator and topic_view_state == 'active' %}
+        <details class="topic-owner-action">
+          <summary>Oznacz jako opublikowany</summary>
+          <form method="post" action="{{ topics_url }}">
+            {{ topic_post(topic.id) }}
+            <p>Głosowanie się zakończy, a temat trafi do listy „Zrealizowane / zaplanowane”.</p>
+            <button type="submit" name="action" value="publish-topic" class="topic-vote">Potwierdź oznaczenie</button>
+          </form>
+        </details>
+        {% endif %}
+        {% if user.id == topic.author_id and topic_view_state != 'published' %}
+        <details class="topic-owner-action"{% if topic_editing == topic.id %} open{% endif %}>
+          <summary>Edytuj temat</summary>
+          <form method="post" action="{{ topics_return_url }}" enctype="multipart/form-data">
+            {{ topic_post(topic.id) }}
+            {{ topic_fields('edit-' ~ topic.id, topic_title if topic_editing == topic.id else topic.title,
+                            topic_description if topic_editing == topic.id else topic.description) }}
+            {{ topic_attachments('edit-' ~ topic.id, topic, topic_reading_url if topic_editing == topic.id else '') }}
+            {% if topic_editing == topic.id %}<p class="membership-error" role="alert">{{ topic_error }}</p>{% endif %}
+            <button type="submit" name="action" value="edit-topic" class="topic-vote">Zapisz zmiany</button>
+          </form>
+        </details>
+        <details class="topic-owner-action">
+          <summary>Usuń temat</summary>
+          <form method="post" action="{{ topics_return_url }}">
+            {{ topic_post(topic.id) }}
+            <p>Czy na pewno chcesz usunąć ten temat?</p>
+            <button type="submit" name="action" value="delete-topic" class="topic-vote">Potwierdź usunięcie</button>
+          </form>
+        </details>
+        {% endif %}
+      </li>
