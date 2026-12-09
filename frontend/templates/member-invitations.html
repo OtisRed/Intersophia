@@ -2,7 +2,7 @@
   <h2 id="invitations-title" data-annotation-target="invitation-list">Wysłane zaproszenia</h2>
   <details class="member-invite-compose"{% if error or invite_link %} open{% endif %}>
     <summary aria-label="Dodaj zaproszenie" data-annotation-target="invite-title"><span aria-hidden="true">+</span></summary>
-    <form method="post" action="{{ url_for('panel', widok='czlonkowie', _anchor='invitations-title') }}">
+    <form method="post" action="{{ url_for('panel.index', widok='czlonkowie', _anchor='invitations-title') }}">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="action" value="invite">
       <label for="invite-email" data-annotation-target="invite-email-label">Adres Gmail</label>
@@ -23,7 +23,7 @@
     <script src="/assets/js/member-invites.js" defer></script>
     {% endif %}
   </details>
-  <form method="get" action="{{ url_for('panel', _anchor='invitations-title') }}" class="invite-filter" data-annotation-target="invitation-filter">
+  <form method="get" action="{{ url_for('panel.index', _anchor='invitations-title') }}" class="invite-filter" data-annotation-target="invitation-filter">
     <input type="hidden" name="widok" value="czlonkowie">
     <label for="invite-status" data-annotation-target="invite-status-label">Status zaproszeń</label>
     <select id="invite-status" name="status">
@@ -44,7 +44,7 @@
       <p>{{ "Wystawca: " ~ invite.issuer_email if invite.issuer_email else "Zaproszenie techniczne" }}</p>
       {% endif %}
       {% if invite.status == "active" %}
-      <form method="post" action="{{ url_for('panel', widok='czlonkowie', status=invitation_status if invitation_status != 'active' else none, _anchor='invitations-title') }}">
+      <form method="post" action="{{ url_for('panel.index', widok='czlonkowie', status=invitation_status if invitation_status != 'active' else none, _anchor='invitations-title') }}">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="invitation_id" value="{{ invite.digest }}">
         <button type="submit" name="action" value="revoke-invitation"

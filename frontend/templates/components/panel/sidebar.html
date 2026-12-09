@@ -3,9 +3,9 @@
     <p class="member-role">{{ role_labels[user.role] }}</p>
     <nav aria-label="Panel członka" data-annotation-target="member-nav">
       <ul>
-        <li><a href="{{ url_for('panel', widok='tematy') }}" data-annotation-target="member-nav-topics"{% if topics_view %} aria-current="page"{% endif %}>Tematy</a></li>
-        <li><a href="{{ url_for('panel', widok='czlonkowie') }}" data-annotation-target="member-nav-members"{% if member_profile_view == 'czlonkowie' %} aria-current="page"{% endif %}>Członkowie</a></li>
-        <li><a href="{{ url_for('panel', widok='moj-profil') }}" data-annotation-target="member-nav-profile"{% if member_profile_view == 'moj-profil' %} aria-current="page"{% endif %}>Mój profil</a></li>
+        <li><a href="{{ url_for('panel.index', widok='tematy') }}" data-annotation-target="member-nav-topics"{% if topics_view %} aria-current="page"{% endif %}>Tematy</a></li>
+        <li><a href="{{ url_for('panel.index', widok='czlonkowie') }}" data-annotation-target="member-nav-members"{% if member_profile_view == 'czlonkowie' %} aria-current="page"{% endif %}>Członkowie</a></li>
+        <li><a href="{{ url_for('panel.index', widok='moj-profil') }}" data-annotation-target="member-nav-profile"{% if member_profile_view == 'moj-profil' %} aria-current="page"{% endif %}>Mój profil</a></li>
       </ul>
     </nav>
   </aside>

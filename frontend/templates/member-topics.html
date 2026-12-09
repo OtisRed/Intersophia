@@ -6,7 +6,7 @@
     <nav class="member-account-filter topic-filters" aria-label="Listy tematów">
       <a href="{{ topics_url }}"{% if topic_view_state == 'active' %} aria-current="page"{% endif %}>Widoczne</a>
       <a href="{{ topics_published_url }}"{% if topic_view_state == 'published' %} aria-current="page"{% endif %}>Zrealizowane / zaplanowane</a>
-      <a href="{{ url_for('panel', widok='tematy', stan='ukryte') }}"{% if topic_view_state == 'hidden' %} aria-current="page"{% endif %}>
+      <a href="{{ url_for('panel.index', widok='tematy', stan='ukryte') }}"{% if topic_view_state == 'hidden' %} aria-current="page"{% endif %}>
         {{ 'Ukryte' if topic_moderator else 'Moje ukryte' }}
       </a>
     </nav>

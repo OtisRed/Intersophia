@@ -4,14 +4,16 @@ import secrets
 import struct
 import time
 
-from flask import Response, abort, current_app, request, url_for
+from flask import Blueprint, Response, abort, current_app, request, url_for
 from itsdangerous import BadData, URLSafeTimedSerializer
 
 from backend.github_annotations import REPO, GitHubPublisher, GitHubRejected, public_text, redact
-from backend.member_session import TOKEN, logged_in, require_csrf
+from backend.member_session import TOKEN, csrf_token, logged_in, require_csrf
 from database import annotations as repository
 from database.database import get_db as db, transaction
 from database.statuses import AnnotationPublicationState, PENDING_ANNOTATION_PUBLICATION_STATES
+
+blueprint = Blueprint("annotations", __name__)
 
 ANNOTATION_IMAGE_LIMIT = 512 * 1024
 ANNOTATION_KEY = re.compile(r"[a-z0-9-]{1,100}")
@@ -124,6 +126,7 @@ def export_status(row):
     number = row["issue_number"] if row else None
     return {"state": state, "url": f"https://github.com/{REPO}/issues/{number}" if number else None}
 
+@blueprint.endpoint("annotations.public_image")
 def public_annotation_image(public_key):
     if not TOKEN.fullmatch(public_key):
         abort(404)
@@ -205,7 +208,7 @@ def annotation_export(connection, annotation_id):
     marker = f"<!-- intersophia-publication:{public_key} -->"
     try:
         if create:
-            image_url = current_app.config["PUBLIC_ORIGIN"].rstrip("/") + url_for("panel", publiczny_wycinek=public_key)
+            image_url = current_app.config["PUBLIC_ORIGIN"].rstrip("/") + url_for("panel.index", publiczny_wycinek=public_key)
             body = f"{proof['body']}\n\n![Zatwierdzony wycinek]({image_url})\n\n{marker}"
             number = publisher.create(proof["title"], body)
         else:
@@ -259,6 +262,7 @@ def annotation_discussion(connection, user):
                 abort(400)
         return discussion_state(connection, annotation_id, can_manage)
 
+@blueprint.endpoint("annotations.panel")
 def annotations(user):
     if user is None:
         abort(401)
@@ -310,3 +314,10 @@ def annotations(user):
     entries = repository.list_open(connection, user["id"], scope, legacy_invites, legacy_access,
                                    request.args.get("filtr") == "moje")
     return {"items": [dict(row) for row in entries]}
+
+
+@blueprint.endpoint("annotations.session")
+def annotation_session(user):
+    if user is None:
+        return {"annotations": False}, 401
+    return {"annotations": True, "csrf": csrf_token()}

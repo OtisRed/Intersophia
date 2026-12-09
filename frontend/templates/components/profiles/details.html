@@ -1,5 +1,5 @@
 <section class="membership-card member-content" aria-labelledby="member-profile-title">
-  <a class="member-directory-action" href="{{ url_for('panel', widok='czlonkowie') }}" data-annotation-target="member-profile-back">Wróć do członków</a>
+  <a class="member-directory-action" href="{{ url_for('panel.index', widok='czlonkowie') }}" data-annotation-target="member-profile-back">Wróć do członków</a>
   <div class="member-profile-summary" data-annotation-private>
     {{ avatar(profile) }}
     <div>
@@ -16,6 +16,6 @@
   </dl>
   {% endif %}
   {% if profile.id == user.id %}
-  <a class="member-directory-action" href="{{ url_for('panel', widok='moj-profil') }}">Edytuj mój profil</a>
+  <a class="member-directory-action" href="{{ url_for('panel.index', widok='moj-profil') }}">Edytuj mój profil</a>
   {% endif %}
 </section>

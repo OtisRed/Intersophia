@@ -1,6 +1,6 @@
 <details class="member-access">
   <summary aria-label="Zarządzaj dostępem — {{ member.name or 'Członek SKN' }}">Zarządzaj dostępem</summary>
-  <form method="post" action="{{ url_for('panel', widok='czlonkowie') }}">
+  <form method="post" action="{{ url_for('panel.index', widok='czlonkowie') }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="user_id" value="{{ member.id }}">
     {% if member.role == "board" %}
@@ -12,7 +12,7 @@
   <details class="member-remove">
     <summary>Usuń członka</summary>
     <p>Ta osoba utraci dostęp do panelu, także w otwartej sesji.</p>
-    <form method="post" action="{{ url_for('panel', widok='czlonkowie') }}">
+    <form method="post" action="{{ url_for('panel.index', widok='czlonkowie') }}">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="user_id" value="{{ member.id }}">
       <button type="submit" name="action" value="revoke-access"
