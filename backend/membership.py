@@ -20,9 +20,15 @@ from database import accounts as repository, profiles as profiles_repository
 from database.accounts import find_account as account
 from database.database import check_schema, close_db, get_db as db, initialize_db, transaction
 from database.invitations import mark_used
+from database.statuses import InvitationStatus
 
 DISCOVERY = "https://accounts.google.com/.well-known/openid-configuration"
-INVITATION_LABELS = {"active": "Aktywne", "used": "Wykorzystane", "expired": "Wygasłe", "revoked": "Cofnięte"}
+INVITATION_LABELS = {
+    InvitationStatus.ACTIVE: "Aktywne",
+    InvitationStatus.USED: "Wykorzystane",
+    InvitationStatus.EXPIRED: "Wygasłe",
+    InvitationStatus.REVOKED: "Cofnięte",
+}
 
 
 def create_app(settings=None):
@@ -154,7 +160,7 @@ def create_app(settings=None):
             return redirect(url_for("login"), code=303)
         if not changed:
             abort(404, "Nie ma aktywnego zaproszenia, które możesz cofnąć.")
-        return redirect(url_for("panel", widok="czlonkowie", status=status if status != "active" else None,
+        return redirect(url_for("panel", widok="czlonkowie", status=status if status != InvitationStatus.ACTIVE else None,
                                 _anchor="invitations-title"), code=303)
 
     def invitation_link(token):
@@ -195,9 +201,9 @@ def create_app(settings=None):
         if access_view and user["role"] != "guardian":
             abort(403)
         removed_view = user["role"] == "guardian" and request.args.get("czlonkowie") == "usunieci"
-        invitation_status = request.args.get("status", "active")
+        invitation_status = request.args.get("status", InvitationStatus.ACTIVE)
         if invitation_status not in INVITATION_LABELS and invitation_status != "all":
-            invitation_status = "active"
+            invitation_status = InvitationStatus.ACTIVE
         acknowledged = repository.welcome_acknowledged(connection, user["id"])
         if panel_view == "tematy" or panel_view in {"profil", "moj-profil"}:
             if not acknowledged:

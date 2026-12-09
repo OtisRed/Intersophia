@@ -11,6 +11,7 @@ from backend.topic_attachments import (
 )
 from database import topics as repository
 from database.database import transaction
+from database.statuses import TopicStatus
 
 TOPIC_MODERATORS = {"board", "guardian"}
 TOPIC_TITLE_LIMIT = 120
@@ -20,11 +21,14 @@ TOPIC_DESCRIPTION_LIMIT = 1200
 def topics_panel(connection, user):
     topics_url = url_for("panel", widok="tematy")
     published_url = url_for("panel", widok="tematy", stan="opublikowane")
-    view_state = {"ukryte": "hidden", "opublikowane": "published"}.get(request.args.get("stan"), "active")
+    view_state = {
+        "ukryte": TopicStatus.HIDDEN,
+        "opublikowane": TopicStatus.PUBLISHED,
+    }.get(request.args.get("stan"), TopicStatus.ACTIVE)
     return_url = {
-        "active": topics_url,
-        "hidden": url_for("panel", widok="tematy", stan="ukryte"),
-        "published": published_url,
+        TopicStatus.ACTIVE: topics_url,
+        TopicStatus.HIDDEN: url_for("panel", widok="tematy", stan="ukryte"),
+        TopicStatus.PUBLISHED: published_url,
     }[view_state]
     moderator = user["role"] in TOPIC_MODERATORS
 
@@ -68,7 +72,7 @@ def topics_panel(connection, user):
 
     def get_topic():
         topic = repository.find_topic(connection, topic_id)
-        if topic is None or topic["state"] == "deleted":
+        if topic is None or topic["state"] == TopicStatus.DELETED:
             abort(404)
         return topic
 
@@ -110,7 +114,7 @@ def topics_panel(connection, user):
         if action in {"hide-topic", "show-topic", "publish-topic"} and not can_moderate:
             abort(403)
         if action == "publish-topic":
-            if topic["state"] == "hidden":
+            if topic["state"] == TopicStatus.HIDDEN:
                 abort(409, "Przywróć temat przed oznaczeniem go jako opublikowany.")
             repository.publish_topic(connection, topic_id, actor["id"], int(time.time()))
             return redirect(published_url, code=303)
@@ -119,14 +123,13 @@ def topics_panel(connection, user):
         if action == "edit-topic":
             repository.edit_topic(connection, title, description, topic_id)
             repository.save_topic_attachments(connection, topic_id, attachments)
-        elif action in {"hide-topic", "delete-topic"}:
-            state = "hidden" if action == "hide-topic" else "deleted"
-            repository.save_topic_state(connection, topic_id, state)
-            if action == "delete-topic":
-                repository.delete_attachments(connection, topic_id)
+        elif action == "hide-topic":
+            repository.hide_topic(connection, topic_id)
+        elif action == "delete-topic":
+            repository.delete_topic(connection, topic_id)
         elif action == "show-topic":
-            repository.show_topic(connection, topic_id)
-        elif topic["state"] == "hidden":
+            repository.restore_topic(connection, topic_id)
+        elif topic["state"] == TopicStatus.HIDDEN:
             abort(404)
         elif action == "like-topic":
             repository.like_topic(connection, topic_id, actor["id"])

@@ -1,4 +1,5 @@
 """SQLite queries for topics."""
+from database.statuses import TopicStatus
 
 
 def list_topics(connection, viewer_id, state, moderator):
@@ -14,10 +15,11 @@ def list_topics(connection, viewer_id, state, moderator):
         "LEFT JOIN meeting_topic_publications p ON p.topic_id=t.id "
         "LEFT JOIN meeting_topic_attachments reading ON reading.topic_id=t.id AND reading.kind='reading' "
         "LEFT JOIN meeting_topic_attachments photo ON photo.topic_id=t.id AND photo.kind='photo' "
-        "WHERE COALESCE(s.state, CASE WHEN p.topic_id IS NULL THEN 'active' ELSE 'published' END)=? "
-        "AND (?!='hidden' OR ? OR t.author_id=?) "
+        "WHERE COALESCE(s.state, CASE WHEN p.topic_id IS NULL THEN ? ELSE ? END)=? "
+        "AND (?!=? OR ? OR t.author_id=?) "
         "GROUP BY t.id ORDER BY p.published_at DESC, likes DESC, t.id DESC",
-        (viewer_id, state, state, moderator, viewer_id),
+        (viewer_id, TopicStatus.ACTIVE, TopicStatus.PUBLISHED, state,
+         state, TopicStatus.HIDDEN, moderator, viewer_id),
     ).fetchall()
 
 
@@ -26,8 +28,8 @@ def find_attachment(connection, topic_id, kind, moderator, viewer_id):
         "SELECT a.filename, a.media_type, a.content FROM meeting_topic_attachments a "
         "JOIN meeting_topics t ON t.id=a.topic_id LEFT JOIN meeting_topic_states s ON s.topic_id=t.id "
         "WHERE a.topic_id=? AND a.kind=? AND a.filename IS NOT NULL "
-        "AND (s.state IS NULL OR (s.state='hidden' AND (? OR t.author_id=?)))",
-        (topic_id, kind, moderator, viewer_id),
+        "AND (s.state IS NULL OR (s.state=? AND (? OR t.author_id=?)))",
+        (topic_id, kind, TopicStatus.HIDDEN, moderator, viewer_id),
     ).fetchone()
 
 
@@ -64,25 +66,30 @@ def edit_topic(connection, title, description, topic_id):
     )
 
 
-def save_topic_state(connection, topic_id, state):
+def _save_visibility(connection, topic_id, state):
     connection.execute(
-        "INSERT INTO meeting_topic_states VALUES (?,?) "
+        "INSERT INTO meeting_topic_states (topic_id, state) VALUES (?,?) "
         "ON CONFLICT(topic_id) DO UPDATE SET state=excluded.state",
         (topic_id, state),
     )
 
 
-def delete_attachments(connection, topic_id):
+def hide_topic(connection, topic_id):
+    _save_visibility(connection, topic_id, TopicStatus.HIDDEN)
+
+
+def delete_topic(connection, topic_id):
+    _save_visibility(connection, topic_id, TopicStatus.DELETED)
     connection.execute(
         "DELETE FROM meeting_topic_attachments WHERE topic_id=?",
         (topic_id,),
     )
 
 
-def show_topic(connection, topic_id):
+def restore_topic(connection, topic_id):
     connection.execute(
-        "DELETE FROM meeting_topic_states WHERE topic_id=? AND state='hidden'",
-        (topic_id,),
+        "DELETE FROM meeting_topic_states WHERE topic_id=? AND state=?",
+        (topic_id, TopicStatus.HIDDEN),
     )
 
 
