@@ -1,20 +1,20 @@
 # Intersophia FAQ
 
-Static FAQ landing page for the Intersophia student society. The project is framework-free and uses a small amount of vanilla JavaScript to hydrate content from `assets/faq-data.json`.
+Static FAQ landing page for the Intersophia student society. The project is framework-free and uses a small amount of vanilla JavaScript to hydrate content from `frontend/assets/faq-data.json`.
 
 ## Project structure
 
-- `index.html` – base markup for desktop and mobile layouts.
-- `assets/css/styles.css` – consolidated theme, layout, and animation rules.
-- `assets/js/main.js` – data loading, desktop question switcher, and mobile accordion logic.
-- `assets/faq-data.json` – FAQ content organised into sections/items.
+- `frontend/index.html` – base markup for desktop and mobile layouts.
+- `frontend/assets/css/styles.css` – consolidated theme, layout, and animation rules.
+- `frontend/assets/js/main.js` – data loading, desktop question switcher, and mobile accordion logic.
+- `frontend/assets/faq-data.json` – FAQ content organised into sections/items.
 
 ## Running locally
 
-No build step is required. Open `index.html` directly in a browser or serve the folder with any static server:
+No build step is required. Open `frontend/index.html` directly in a browser or serve the folder with any static server:
 
 ```powershell
-npx serve .
+npx serve frontend
 ```
 
 Then visit the URL printed in the terminal (default `http://localhost:3000`).
