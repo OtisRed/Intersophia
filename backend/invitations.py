@@ -68,7 +68,7 @@ def issue_for_member(connection, user_id, email):
 
 
 def issue_from_cli(connection, email, hours):
-    with connection:
+    with transaction(connection, write=True):
         return _issue(connection, email, hours, int(time.time()))
 
 

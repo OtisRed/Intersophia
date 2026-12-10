@@ -15,12 +15,12 @@ Create a Python virtual environment, install `requirements.txt`, then run `pytho
 
 ## Shared member data and production cutover
 
-- The live member database on Mikrus remains at `/var/lib/intersophia-accounts/staging.sqlite`. Both services use that exact file under the `intersophia-accounts` account. Release directories and static deployments are independent of the database.
-- When enabling production, point `/opt/intersophia-accounts/production-current` at the tested production release, then install `deploy/intersophia-accounts-production.service` and include `deploy/production-accounts.conf` in the production Nginx server block. The service uses loopback port 8092. Keep both environment files limited to the session key and OAuth credentials so they do not override the shared database path or the deployment origins.
+- Both environments use the same Intersophia PostgreSQL database. The production unit reads the private `/etc/intersophia-accounts/shared-postgres.env` file containing the same DSN as staging. It requires a DSN at startup. The old SQLite database is retained as a migration backup.
+- When enabling production, point `/opt/intersophia-accounts/production-current` at the tested production release, then install `deploy/intersophia-accounts-production.service` and include `deploy/production-accounts.conf` in the production Nginx server block. The service uses loopback port 8092. Install `deploy/publish-static.py` as `/usr/local/bin/intersophia-publish-static` and use `ExecStart=/usr/local/bin/intersophia-publish-static main` in the main static service override so it publishes the public files from `frontend/`.
 - Create `/etc/intersophia-accounts/production.env` as a root-owned mode-0600 file with a separate session key and production Google OAuth credentials. Register callback `https://intersophia.pl/auth/google/callback` and check the production HTTPS login before advertising it.
 - Existing accounts, roles, access blocks and welcome acknowledgements are shared. A member signs in once on the production domain with the same Google account. Existing invitations keep the hostname in their URLs and share a single usage and revocation history.
 - Use `flask --app membership:create_app init-db` to apply pending migrations. The systemd unit also runs it before starting Flask. Version 1 adopts the previous schema by running its idempotent DDL in a transaction. SQLite records the version in `PRAGMA user_version`.
-- Name future migrations `0002_description.sql`, `0003_description.sql`, and so on. Terminate each statement with a semicolon and leave transaction control to the migration runner. Test migrations on an isolated backup and back up the live SQLite file before changing the schema. Keep changes compatible with both running releases while both domains serve accounts.
+- Name future migrations `0002_description.sql`, `0003_description.sql`, and so on. Terminate each statement with a semicolon and leave transaction control to the migration runner. Test migrations against an isolated database and back up the shared PostgreSQL database before changing its schema. Keep changes compatible with both running releases while both domains serve accounts.
 
 ## Publishing annotations to GitHub
 
@@ -59,3 +59,11 @@ flask --app membership:create_app invite TEST_ACCOUNT@gmail.com --hours 48
 ```
 
 Share the output directly with the tester. Keep real invite links and account addresses out of PRs and logs. Run the browser smoke with the invited Google account and confirm that a different Gmail cannot claim it, “Rozumiem” opens the member panel, and the welcome screen is skipped after logout and login.
+
+## Moving dev from SQLite to PostgreSQL
+
+Use a dedicated database and service role for Intersophia. Set `INTERSOPHIA_POSTGRES_DSN` in the private staging service environment. A PostgreSQL DSN defaults to certificate and hostname verification. Configure the trusted CA as needed. The service uses SQLite when the DSN is absent.
+
+For cutover, stop the staging account service to freeze writes and take a consistent SQLite backup. In the new release with the destination DSN configured, run `python -m database.transfer /path/to/snapshot.sqlite --target-database <database>`. The transfer requires an empty destination and verifies all copied rows, including binary attachments. Run it from a protected environment and keep the original SQLite file intact.
+
+Start staging with the new release and verify account, topic and annotation operations. A rollback to SQLite after writes on PostgreSQL requires reconciling those writes first. Keep production credentials and deployment independent of the dev cutover.

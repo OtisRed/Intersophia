@@ -1,4 +1,4 @@
-"""SQLite connection lifecycle and schema initialization."""
+"""Database connection lifecycle and schema initialization."""
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -10,9 +10,15 @@ from database.migrate import migrate
 
 def get_db():
     if "db" not in g:
-        connection = sqlite3.connect(current_app.config["DATABASE"], timeout=5)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
+        dsn = current_app.config.get("POSTGRES_DSN")
+        if dsn:
+            from database.postgres import PostgresConnection
+
+            connection = PostgresConnection(dsn)
+        else:
+            connection = sqlite3.connect(current_app.config["DATABASE"], timeout=5)
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys = ON")
         g.db = connection
     return g.db
 
@@ -25,14 +31,23 @@ def close_db(_error):
 
 @contextmanager
 def transaction(connection, *, write=False):
+    if not isinstance(connection, sqlite3.Connection):
+        with connection.transaction(write=write):
+            yield
+        return
     with connection:
         connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
         yield
 
 
 def initialize_db():
-    Path(current_app.config["DATABASE"]).parent.mkdir(parents=True, exist_ok=True)
-    migrate(get_db())
+    if current_app.config.get("POSTGRES_DSN"):
+        from database.postgres import migrate as migrate_postgres
+
+        migrate_postgres(get_db())
+    else:
+        Path(current_app.config["DATABASE"]).parent.mkdir(parents=True, exist_ok=True)
+        migrate(get_db())
 
 
 def check_schema(connection):

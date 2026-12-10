@@ -1,5 +1,6 @@
 #!/usr/bin/python3
-"""Publish the public site from smoke, keeping its URLs stable."""
+"""Publish the public site from main or smoke, keeping its URLs stable."""
+import argparse
 import io
 import json
 import os
@@ -39,17 +40,17 @@ def stage_public_site(repo, revision, stage):
     json.loads((stage / "assets/faq-data.json").read_text(encoding="utf-8"))
 
 
-def publish():
-    root = Path("/srv/www/intersophia-deploy/smoke")
+def publish(branch):
+    root = Path("/srv/www/intersophia-deploy") / branch
     repo = root / "repo.git"
     current = root / "current"
     if not repo.exists():
         git(repo, "init", "--bare", "--quiet")
     git(repo, "fetch", "--quiet", "--no-tags", "--depth=1",
-        "https://github.com/OtisRed/Intersophia.git", "refs/heads/smoke")
+        "https://github.com/OtisRed/Intersophia.git", f"refs/heads/{branch}")
     revision = git(repo, "rev-parse", "FETCH_HEAD").decode().strip()
     if current.is_symlink() and current.readlink() == Path(revision):
-        print(f"smoke already serves {revision}")
+        print(f"{branch} already serves {revision}")
         return
 
     release = root / revision
@@ -59,15 +60,17 @@ def publish():
             stage_public_site(repo, revision, stage)
             meta = stage / ".well-known"
             meta.mkdir()
-            (meta / "intersophia-release").write_text(f"smoke {revision}\n", encoding="ascii")
+            (meta / "intersophia-release").write_text(f"{branch} {revision}\n", encoding="ascii")
             stage.rename(release)
 
     with tempfile.TemporaryDirectory(dir=root, prefix="switch-") as scratch:
         link = Path(scratch) / "current"
         link.symlink_to(revision)
         os.replace(link, current)
-    print(f"smoke now serves {revision}")
+    print(f"{branch} now serves {revision}")
 
 
 if __name__ == "__main__":
-    publish()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("branch", choices=("main", "smoke"), nargs="?", default="smoke")
+    publish(parser.parse_args().branch)

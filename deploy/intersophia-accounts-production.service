@@ -10,12 +10,11 @@ Group=intersophia-accounts
 WorkingDirectory=/opt/intersophia-accounts/production-current
 StateDirectory=intersophia-accounts
 StateDirectoryMode=0700
-Environment=INTERSOPHIA_DB=/var/lib/intersophia-accounts/staging.sqlite
 Environment=INTERSOPHIA_ORIGIN=https://intersophia.pl
 Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/etc/intersophia-accounts/production.env
-ExecStartPre=/usr/bin/test "${INTERSOPHIA_DB}" = /var/lib/intersophia-accounts/staging.sqlite
-ExecStartPre=/usr/bin/test -s /var/lib/intersophia-accounts/staging.sqlite
+EnvironmentFile=/etc/intersophia-accounts/shared-postgres.env
+ExecStartPre=/usr/bin/test -n "${INTERSOPHIA_POSTGRES_DSN}"
 ExecStartPre=/opt/intersophia-accounts/venv/bin/flask --app membership:create_app init-db
 ExecStart=/opt/intersophia-accounts/venv/bin/gunicorn --bind 127.0.0.1:8092 --workers 2 --worker-tmp-dir /tmp membership:create_app()
 Restart=on-failure

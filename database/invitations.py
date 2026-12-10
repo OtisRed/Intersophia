@@ -26,9 +26,9 @@ def mark_used(connection, digest, user_id):
 
 def issued_since(connection, issuer_id, since):
     return connection.execute(
-        "SELECT count(*) FROM invitation_issuers WHERE user_id=? AND created_at>?",
+        "SELECT count(*) AS issued FROM invitation_issuers WHERE user_id=? AND created_at>?",
         (issuer_id, since),
-    ).fetchone()[0]
+    ).fetchone()["issued"]
 
 
 def record_issuer(connection, digest, issuer_id, now):

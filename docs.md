@@ -8,7 +8,7 @@
 
 - The frontend lives in `frontend/`, including the public entry page, assets and Flask templates. Nginx serves the public assets and Flask renders the member panel. Reusable templates live under `frontend/templates/components/`, and browser components for the FAQ and annotations live under `frontend/assets/js/components/`.
 - `backend/membership.py` contains the Flask application. The root `membership.py` re-exports its factory for the installed service and CLI. The app factory registers the accounts, panel, profiles, topics and annotations Blueprints. `backend/accounts.py` owns the login, invitation and logout routes. `backend/panel.py` owns `/panel` and dispatches its existing query-string views to the named endpoints registered by profiles, topics and annotations. Session and CSRF helpers live in `backend/member_session.py`, and invitation rules in `backend/invitations.py`.
-- `database/` contains the SQLite connection lifecycle, queries by feature and ordered SQL migrations in `database/migrations/`. The `init-db` command applies pending migrations and records the last applied version in SQLite's `PRAGMA user_version`.
+- `database/` contains the SQLite connection lifecycle, queries by feature and ordered migrations for SQLite and PostgreSQL. `init-db` selects the engine from service configuration and records the version for that engine. The SQLite transfer path is in `database/transfer.py`.
 
 ### Status records
 
