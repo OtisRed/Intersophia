@@ -23,6 +23,8 @@ INVITATION_LABELS = {
 def index():
     if request.method == "GET" and "publiczny_wycinek" in request.args:
         return current_app.view_functions["annotations.public_image"](request.args["publiczny_wycinek"])
+    if request.method in {"GET", "HEAD"} and request.args.get("widok") == "publiczni-wspoladministratorzy":
+        return {"administrators": repository.list_privacy_administrators(db())}
     user = logged_in()
     if request.args.get("widok") == "adnotacje":
         return current_app.view_functions["annotations.panel"](user)
