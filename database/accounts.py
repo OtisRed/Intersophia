@@ -46,6 +46,17 @@ def acknowledge_welcome(connection, user_id):
     )
 
 
+def list_privacy_administrators(connection):
+    rows = connection.execute(
+        "SELECT TRIM(u.name) AS name FROM users u "
+        "JOIN user_access a ON a.user_id=u.id "
+        "WHERE a.revoked_at IS NULL AND a.role IN ('board', 'guardian') "
+        "AND TRIM(u.name) <> '' "
+        "ORDER BY LOWER(TRIM(u.name)), u.id",
+    ).fetchall()
+    return [row["name"] for row in rows]
+
+
 def guardian_exists(connection):
     return connection.execute(
         "SELECT 1 FROM user_access WHERE role='guardian'",
