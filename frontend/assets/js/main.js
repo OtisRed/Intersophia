@@ -300,6 +300,10 @@ import {
       link.textContent = author.name;
       small.append(link);
     });
+    const privacy = document.createElement('a');
+    privacy.href = 'assets/polityka-prywatnosci.html';
+    privacy.textContent = 'Polityka prywatności';
+    small.append(document.createElement('br'), privacy);
     container.replaceChildren(small);
   }
 

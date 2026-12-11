@@ -1243,3 +1243,71 @@ body.keyboard-navigation::after {
     min-width: 0;
   }
 }
+
+/* Privacy notice */
+body.privacy-page {
+  height: auto;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+.privacy-document {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 56px) clamp(18px, 4vw, 32px);
+}
+
+.privacy-back {
+  display: inline-block;
+  margin-bottom: 24px;
+}
+
+.privacy-document h1 {
+  font-size: var(--font-2xl);
+}
+
+.privacy-document h2 {
+  margin: 36px 0 14px;
+  font-size: var(--font-lg);
+}
+
+.privacy-document p + p {
+  margin-top: 12px;
+}
+
+.privacy-document :is(ul, dl) {
+  margin: 16px 0;
+  font-size: var(--font-base);
+  line-height: 1.65;
+}
+
+.privacy-document ul {
+  padding-inline-start: 1.25em;
+}
+
+.privacy-document li + li {
+  margin-top: 10px;
+}
+
+.privacy-document dl {
+  padding-inline-start: 16px;
+  border-inline-start: 2px solid var(--border-strong);
+}
+
+.privacy-document dt {
+  font-weight: 700;
+}
+
+.privacy-document dd {
+  margin: 2px 0 14px;
+}
+
+.privacy-draft {
+  margin: 20px 0;
+  padding: 14px 16px;
+  border-inline-start: 3px solid var(--brand-orange);
+}
+
+.privacy-document .privacy-pending {
+  color: var(--muted);
+}
