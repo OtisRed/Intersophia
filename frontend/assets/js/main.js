@@ -303,7 +303,10 @@ import {
     const privacy = document.createElement('a');
     privacy.href = 'assets/polityka-prywatnosci.html';
     privacy.textContent = 'Polityka prywatności';
-    small.append(document.createElement('br'), privacy);
+    const terms = document.createElement('a');
+    terms.href = 'assets/regulamin.html';
+    terms.textContent = 'Regulamin';
+    small.append(document.createElement('br'), privacy, document.createTextNode(' | '), terms);
     container.replaceChildren(small);
   }
 
