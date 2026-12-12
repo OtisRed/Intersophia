@@ -37,10 +37,8 @@ def member_profiles_panel(connection, user, panel_view):
             abort(404)
         return send_file(BytesIO(photo["photo"]), mimetype="image/jpeg", conditional=False)
 
-    email = profile["email"] if member_id == user["id"] or user["role"] == "guardian" else None
-
     def profile_page(status=200, error=None, values=None):
-        return render(status, profile=profile, profile_email=email, profile_error=error,
+        return render(status, profile=profile, profile_email=profile["email"], profile_error=error,
                       profile_values=values if values is not None else profile, profile_limits=PROFILE_LIMITS,
                       profile_file_limit=TOPIC_FILE_LIMIT_MB)
 
