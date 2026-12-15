@@ -1,0 +1,8 @@
+{% from "components/profiles/avatar.html" import avatar %}
+{% if member_profile_view == 'czlonkowie' %}
+  {% include "components/profiles/directory.html" %}
+{% elif member_profile_view == 'moj-profil' %}
+  {% include "components/profiles/editor.html" %}
+{% else %}
+  {% include "components/profiles/details.html" %}
+{% endif %}

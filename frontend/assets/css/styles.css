@@ -136,6 +136,28 @@ p {
 .font-semibold { font-weight: 600; }
 .font-bold { font-weight: 700; }
 
+.home-footer {
+  flex: 0 0 auto;
+  margin-top: 16px;
+  font-size: var(--font-xs);
+}
+
+.home-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 20px;
+}
+
+.home-footer a {
+  color: var(--muted);
+}
+
+.home-footer a:hover,
+.home-footer a:focus-visible {
+  color: var(--text);
+}
+
 .container {
   max-width: 1200px;
   height: calc(100vh - var(--header-height));
@@ -1221,27 +1243,27 @@ body.keyboard-navigation::after {
   }
 }
 
-
-.home-footer {
-  flex: 0 0 auto;
-  margin-top: 16px;
-  font-size: var(--font-xs);
+/* Login is the final resource shortcut. */
+.icon-btn.login-icon {
+  color: var(--brand-orange);
 }
 
-.home-footer nav {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px 20px;
+.login-icon svg {
+  width: 60%;
+  height: 60%;
 }
 
-.home-footer a {
-  color: var(--muted);
-}
+@media (max-width: 560px) {
+  .socials-mobile {
+    gap: 0;
+    padding-inline: 2px;
+  }
 
-.home-footer a:hover,
-.home-footer a:focus-visible {
-  color: var(--text);
+  .socials-mobile .icon-btn {
+    width: clamp(44px, 13vw, 66px);
+    height: clamp(44px, 13vw, 66px);
+    min-width: 0;
+  }
 }
 
 /* Privacy notice */

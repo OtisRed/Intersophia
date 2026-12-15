@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{% if welcome %}Witaj w Intersophii{% else %}{{ "Tematy" if topics_view else "Mój profil" if member_profile_view == "moj-profil" else "Członkowie" }} · Panel członka koła{% endif %}{% endblock %}
+{% block header_actions %}{% include "logout.html" %}{% endblock %}
+{% block main %}
+<script type="module" src="/assets/js/annotations.js"></script>
+{% if welcome %}{{ super() }}{% else %}
+<main class="membership-main member-layout">
+  {% include "components/panel/sidebar.html" %}
+  {% if topics_view %}
+  {% include "member-topics.html" %}
+  {% else %}
+  {% include "member-profiles.html" %}
+  {% endif %}
+</main>
+{% endif %}
+{% endblock %}
+{% block content %}
+<h1 id="title" data-annotation-target="welcome-title">Witaj w Intersophii</h1>
+<p class="membership-copy" data-annotation-target="community-rules">Tu pojawią się zasady naszej społeczności.</p>
+<form method="post" action="{{ url_for('panel.index') }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="action" value="welcome">
+  <button class="membership-action membership-send" type="submit" data-annotation-target="welcome-acknowledge">Rozumiem</button>
+</form>
+{% endblock %}

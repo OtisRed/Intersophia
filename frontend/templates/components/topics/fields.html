@@ -1,0 +1,32 @@
+{% macro topic_fields(prefix, title, description, annotate=false) %}
+  <label for="{{ prefix }}-title"{% if annotate %} data-annotation-target="topic-title-label"{% endif %}>Tytuł tematu</label>
+  <input id="{{ prefix }}-title" name="title" value="{{ title }}" maxlength="{{ topic_title_limit }}"
+         required data-annotation-private>
+  <label for="{{ prefix }}-description"{% if annotate %} data-annotation-target="topic-description-label"{% endif %}>Krótki opis</label>
+  <textarea id="{{ prefix }}-description" name="description" rows="3" maxlength="{{ topic_description_limit }}"
+            required data-annotation-private>{{ description }}</textarea>
+{% endmacro %}
+{% macro topic_attachments(prefix, topic=none, reading_value='') %}
+  <fieldset class="topic-uploads" data-annotation-private>
+    <legend>Załączniki (opcjonalnie)</legend>
+    <label for="{{ prefix }}-reading-url">Link do materiału</label>
+    <input id="{{ prefix }}-reading-url" name="reading_url" type="url" value="{{ reading_value }}"
+           maxlength="{{ topic_link_limit }}" placeholder="https://…">
+    <label for="{{ prefix }}-reading-file">Albo plik do przeczytania</label>
+    <input id="{{ prefix }}-reading-file" name="reading_file" type="file" accept=".pdf,.txt">
+    <p class="topic-upload-hint">PDF lub TXT, do {{ topic_file_limit }} MB.</p>
+    {% if topic and (topic.reading_url or topic.reading_filename) %}
+    <label class="topic-remove-attachment"><input type="checkbox" name="remove_reading" value="1"> Usuń obecny materiał</label>
+    {% endif %}
+    <label for="{{ prefix }}-photo">Zdjęcie do zapowiedzi</label>
+    <input id="{{ prefix }}-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp">
+    <p class="topic-upload-hint">JPEG, PNG lub WebP, do {{ topic_file_limit }} MB i 25 megapikseli.</p>
+    {% if topic and topic.photo_filename %}
+    <label class="topic-remove-attachment"><input type="checkbox" name="remove_photo" value="1"> Usuń obecne zdjęcie</label>
+    {% endif %}
+  </fieldset>
+{% endmacro %}
+{% macro topic_post(topic_id) %}
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="topic_id" value="{{ topic_id }}">
+{% endmacro %}
