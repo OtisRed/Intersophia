@@ -1,10 +1,10 @@
-import { annotationExport } from './annotation-export.js';
+import { annotationExport } from './annotation-export.js?v=20261215';
 import {
   anchorKey, anchorKeys, contextFor, corners, currentPanelView, currentView, intersect, isSpace,
   overlapsPrivateArea, projectRegion, projectSpace, rectangleReference, regionAnchors, regionLayout,
   targetSelector, visibleRect, visibleTargets,
-} from './components/annotations/selection.js';
-import { createAnnotationView } from './components/annotations/view.js';
+} from './components/annotations/selection.js?v=20261215';
+import { createAnnotationView } from './components/annotations/view.js?v=20261215';
 
 const sessionUrl = '/panel?widok=sesja-adnotacji';
 async function canAnnotate() {
