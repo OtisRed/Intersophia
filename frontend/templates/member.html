@@ -2,7 +2,7 @@
 {% block title %}{% if welcome %}Witaj w Intersophii{% else %}{{ "Tematy" if topics_view else "Mój profil" if member_profile_view == "moj-profil" else "Członkowie" }} · Panel członka koła{% endif %}{% endblock %}
 {% block header_actions %}{% include "logout.html" %}{% endblock %}
 {% block main %}
-<script type="module" src="/assets/js/annotations.js"></script>
+<script type="module" src="/assets/js/annotations.js?v=20261215"></script>
 {% if welcome %}{{ super() }}{% else %}
 <main class="membership-main member-layout">
   {% include "components/panel/sidebar.html" %}

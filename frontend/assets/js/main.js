@@ -1,7 +1,7 @@
-import { SITE_CONTENT } from './content.js';
+import { SITE_CONTENT } from './content.js?v=20261215';
 import {
   createAccordionItem, createStaticAccordionBlock, formatMarkdown, setPanelAccessibilityState,
-} from './components/faq/accordion.js';
+} from './components/faq/accordion.js?v=20261215';
 
 /**
  * @fileoverview Intersophia FAQ Application
