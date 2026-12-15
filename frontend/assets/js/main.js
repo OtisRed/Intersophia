@@ -1,3 +1,8 @@
+import { SITE_CONTENT } from './content.js';
+import {
+  createAccordionItem, createStaticAccordionBlock, formatMarkdown, setPanelAccessibilityState,
+} from './components/faq/accordion.js';
+
 /**
  * @fileoverview Intersophia FAQ Application
  * Responsive FAQ interface with desktop sidebar navigation and mobile accordion
@@ -147,86 +152,6 @@
   }
 
   /**
-   * Converts Markdown links and asterisk/dash-based bullet points to proper HTML
-   * @function formatMarkdown
-   * @param {string} text - Text content that may contain Markdown links and bullet points
-   * @returns {string} HTML with proper <a>, <ul>, and <li> elements
-   */
-/**
- * Converts Markdown links and asterisk/dash-based bullet points to proper HTML
- * @function formatMarkdown
- * @param {string|Array} text - Text content that may contain Markdown links and bullet points
- * @returns {string} HTML with proper <p>, <a>, <ul>, and <li> elements
- */
-  function formatMarkdown(text) {
-    if (!text) return "";
-
-    if (Array.isArray(text)) {
-        text = text.join('\n');
-    } else {
-        text = String(text);
-    }
-
-    let html = text.replace(/\[([^\]]+)\]\s*\(\s*([^)]+?)\s*\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-    
-    html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-
-    const lines = html.split(/(?:\r?\n|<br\s*\/?>)/i);
-    
-    let inList = false;
-    let inParagraph = false;
-    let result = [];
-
-    for (let line of lines) {
-        let trimmedLine = line.trim();
-
-        if (/^[-*]\s+(.*)/.test(trimmedLine)) {
-            if (inParagraph) {
-                result[result.length - 1] += '</p>';
-                inParagraph = false;
-            }
-            if (!inList) {
-                result.push('<ul>');
-                inList = true;
-            }
-            result.push(trimmedLine.replace(/^[-*]\s+(.*)/, '<li>$1</li>'));
-            
-        } else if (trimmedLine === '') {
-            if (inList) {
-                result.push('</ul>');
-                inList = false;
-            }
-            if (inParagraph) {
-                result[result.length - 1] += '</p>';
-                inParagraph = false;
-            }
-            
-        } else {
-            if (inList) {
-                result.push('</ul>');
-                inList = false;
-            }
-            
-            if (!inParagraph) {
-                result.push('<p>' + trimmedLine);
-                inParagraph = true;
-            } else {
-                result[result.length - 1] += ' ' + trimmedLine;
-            }
-        }
-    }
-    
-    if (inList) {
-        result.push('</ul>');
-    }
-    if (inParagraph) {
-        result[result.length - 1] += '</p>';
-    }
-
-    return result.join('\n');
-  }
-
-  /**
    * Hydrates the application state with FAQ data and renders initial content
    * @function hydrate
    * @param {Array} sections - Raw FAQ sections from loadFaqData
@@ -326,6 +251,8 @@
       if (!section.hideHeading) {
         const title = document.createElement('h2');
         title.className = 'side-title';
+        title.dataset.annotationTarget = 'section-heading';
+        title.dataset.annotationQuestion = validItems[0].id;
         title.textContent = section.section;
         sectionEl.appendChild(title);
       }
@@ -361,6 +288,7 @@
 
   function renderFooter(container) {
     if (!container) return;
+    container.dataset.annotationTarget = 'page-footer';
     const small = document.createElement('small');
     small.append(document.createTextNode(SITE_CONTENT.footer.heading), document.createElement('br'));
     SITE_CONTENT.footer.authors.forEach((author, index) => {
@@ -414,6 +342,8 @@
       if (!section.hideHeading) {
         const heading = document.createElement('div');
         heading.className = 'side-title';
+        heading.dataset.annotationTarget = 'section-heading';
+        heading.dataset.annotationQuestion = validItems[0].id;
         heading.textContent = section.section;
         fragment.appendChild(heading);
       }
@@ -445,48 +375,6 @@
     if (state.activeId) {
       syncMobileAccordion(state.activeId, { scroll: false, focus: false });
     }
-  }
-
-  function createAccordionItem(entry) {
-    const wrapper = document.createElement('div');
-    wrapper.className = 'acc-item';
-    wrapper.dataset.questionId = entry.id;
-
-    const button = document.createElement('button');
-    button.id = `q-${entry.id}`;
-    button.className = 'acc-btn';
-    button.setAttribute('aria-expanded', 'false');
-    button.setAttribute('aria-controls', `p-${entry.id}`);
-    button.innerHTML = `
-      <span>${entry.question}</span>
-      <span class="chev" aria-hidden="true">▾</span>
-    `;
-
-    const panel = document.createElement('div');
-    panel.className = 'acc-panel';
-    panel.id = `p-${entry.id}`;
-    panel.setAttribute('role', 'region');
-    panel.setAttribute('aria-labelledby', button.id);
-
-    const body = document.createElement('div');
-    body.className = 'acc-body card-surface';
-    body.innerHTML = formatMarkdown(entry.answer);
-    panel.appendChild(body);
-
-    setPanelAccessibilityState(panel, false);
-
-    wrapper.append(button, panel);
-    return { wrapper, button, panel };
-  }
-
-  function createStaticAccordionBlock(entry) {
-    const block = document.createElement('div');
-    block.className = 'acc-body card-surface acc-static';
-    block.dataset.questionId = entry.id;
-    block.setAttribute('tabindex', '0');
-    block.setAttribute('role', 'region');
-    block.innerHTML = formatMarkdown(entry.answer);
-    return block;
   }
 
   function getValidItems(section) {
@@ -681,18 +569,6 @@
   function adjustPanelHeight(panel) {
     if (!panel) return;
     panel.style.maxHeight = `${panel.scrollHeight}px`;
-  }
-
-  function setPanelAccessibilityState(panel, isOpen) {
-    if (!panel) return;
-
-    panel.setAttribute('aria-hidden', String(!isOpen));
-    panel.dataset.open = isOpen ? 'true' : 'false';
-
-    const body = panel.querySelector('.acc-body');
-    if (body) {
-      body.setAttribute('tabindex', isOpen ? '0' : '-1');
-    }
   }
 
   function getMobileScrollOffset() {

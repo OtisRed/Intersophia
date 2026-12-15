@@ -1,0 +1,17 @@
+[Unit]
+Description=Back up Intersophia staging PostgreSQL
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/intersophia-accounts/staging.env
+EnvironmentFile=/etc/intersophia-accounts/staging-postgres.env
+ExecStart=/usr/bin/python3 /usr/local/lib/intersophia/backup-staging-postgres.py
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/backups/intersophia-accounts/postgresql
+UMask=0077
+TimeoutStartSec=30min

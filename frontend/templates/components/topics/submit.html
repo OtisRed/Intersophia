@@ -1,0 +1,12 @@
+  <details class="membership-card member-content topic-submit"{% if topic_error and not topic_editing %} open{% endif %}>
+    <summary data-annotation-target="topics-title">Zgłoś temat</summary>
+    <form method="post" action="{{ topics_url }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="draft" value="{{ topic_draft }}">
+      {{ topic_fields('topic', topic_title if not topic_editing else '', topic_description if not topic_editing else '', true) }}
+      {{ topic_attachments('topic', reading_value=topic_reading_url if not topic_editing else '') }}
+      {% if topic_error and not topic_editing %}<p class="membership-error" role="alert">{{ topic_error }}</p>{% endif %}
+      <button class="membership-action membership-send member-generate" type="submit" name="action"
+              value="create-topic" data-annotation-target="topic-create">Zgłoś temat</button>
+    </form>
+  </details>

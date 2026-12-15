@@ -1,0 +1,20 @@
+[Unit]
+Description=Remove expired invitation history from Intersophia smoke
+After=network-online.target intersophia-accounts.service
+
+[Service]
+Type=oneshot
+User=intersophia-accounts
+Group=intersophia-accounts
+WorkingDirectory=/opt/intersophia-accounts/current
+Environment=INTERSOPHIA_ORIGIN=https://dev.intersophia.pl
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/intersophia-accounts/staging.env
+EnvironmentFile=/etc/intersophia-accounts/staging-postgres.env
+Environment=PYTHONPATH=/opt/intersophia-accounts/current/.pg-deps
+ExecStart=/opt/intersophia-accounts/venv/bin/flask --app membership:create_app purge-invitation-history --require-staging-postgres
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077

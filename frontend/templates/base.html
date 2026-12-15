@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · Intersophia</title>
+<link rel="stylesheet" href="/assets/css/membership.css">
+</head><body>
+<header class="membership-header">
+  <a class="membership-home" href="/" aria-label="Intersophia — wróć do strony głównej" data-annotation-target="panel-home">
+    <img src="/assets/logo.svg" alt="" width="280">
+    <span class="membership-home-caption" aria-hidden="true">
+      Wróć do strony głównej
+      <svg viewBox="0 0 20 60" width="20" height="60" fill="none" stroke="currentColor"
+           stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 57C12 53 17 40 17 29C17 16 12 7 4 5M10 2L4 5l3 6"/>
+      </svg>
+    </span>
+  </a>
+  {% block header_actions %}{% endblock %}
+</header>
+{% block main %}<main class="membership-main"><section class="membership-card" aria-labelledby="title">
+{% block content %}{% endblock %}
+</section></main>{% endblock %}</body></html>

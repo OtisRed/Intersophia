@@ -1,5 +1,5 @@
 // Text shared by both footers. FAQ content is in faq-data.json.
-const SITE_CONTENT = {
+export const SITE_CONTENT = {
   footer: {
     heading: '© 2026 | DESIGNED BY',
     authors: [
