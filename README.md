@@ -9,7 +9,29 @@ Static FAQ landing page for the Intersophia student society. The project is fram
 - `frontend/assets/js/main.js` – data loading, desktop question switcher, and mobile accordion logic.
 - `frontend/assets/faq-data.json` – FAQ content organised into sections/items.
 
-## Running locally
+## Lokalnie przez Docker Compose
+
+Uruchom Docker Desktop lub Docker Engine z Compose, a w katalogu repozytorium wpisz:
+
+```sh
+docker compose up
+```
+
+Otwórz [http://localhost:8000](http://localhost:8000). Ikona logowania prowadzi do
+wyboru konta testowego: Członek SKN, Zarząd lub Opiekun. Compose uruchamia aplikację
+i lokalny PostgreSQL, wykonuje migracje i dodaje trzy konta. Środowisko nie wymaga
+plików z sekretami, nie używa bazy z dev i ma wyłączone Google OAuth oraz wysyłkę
+zgłoszeń do GitHuba. Podgląd zgłoszenia i pozostałe funkcje panelu działają lokalnie.
+
+Po zmianie HTML, CSS lub JavaScript odśwież stronę. Kod Pythona przeładuje się
+automatycznie. Po zmianie zależności użyj `docker compose up --build`.
+Jeśli port 8000 jest zajęty, ustaw `INTERSOPHIA_DEV_PORT` przed uruchomieniem
+i otwórz stronę na wybranym porcie.
+
+`docker compose down` zatrzymuje środowisko i zachowuje bazę.
+`docker compose down --volumes` usuwa lokalną bazę wraz z danymi testowymi.
+
+## Podgląd samego frontendu
 
 No build step is required. Serve `frontend/` over HTTP to load the JavaScript modules and FAQ data:
 
