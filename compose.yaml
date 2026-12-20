@@ -1,0 +1,39 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: deploy/dev/Dockerfile
+    environment:
+      INTERSOPHIA_DEV_ORIGIN: "http://localhost:${INTERSOPHIA_DEV_PORT:-8000}"
+      INTERSOPHIA_DEV_POSTGRES_DSN: "host=db dbname=intersophia_dev user=intersophia_dev password=local-dev-only sslmode=disable"
+    ports:
+      - "127.0.0.1:${INTERSOPHIA_DEV_PORT:-8000}:8000"
+    volumes:
+      - .:/workspace:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        INTERSOPHIA_SESSION_KEY="$$(python -c 'from secrets import token_urlsafe; print(token_urlsafe(48))')"
+        export INTERSOPHIA_SESSION_KEY
+        flask --app deploy.dev.app:create_dev_app init-db
+        flask --app deploy.dev.app:create_dev_app seed-dev
+        exec flask --app deploy.dev.app:create_dev_app run --host=0.0.0.0 --port=8000 --reload
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: intersophia_dev
+      POSTGRES_USER: intersophia_dev
+      POSTGRES_PASSWORD: local-dev-only
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "intersophia_dev", "-d", "intersophia_dev"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  postgres-data:
