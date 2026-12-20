@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: deploy/dev/Dockerfile
     environment:
-      INTERSOPHIA_ORIGIN: "http://localhost:${INTERSOPHIA_DEV_PORT:-8000}"
+      INTERSOPHIA_DEV_ORIGIN: "http://localhost:${INTERSOPHIA_DEV_PORT:-8000}"
       INTERSOPHIA_DEV_POSTGRES_DSN: "host=db dbname=intersophia_dev user=intersophia_dev password=local-dev-only sslmode=disable"
     ports:
       - "127.0.0.1:${INTERSOPHIA_DEV_PORT:-8000}:8000"

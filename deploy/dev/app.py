@@ -18,6 +18,7 @@ def create_dev_app():
     app = create_app({
         "DATABASE": None,
         "POSTGRES_DSN": os.environ["INTERSOPHIA_DEV_POSTGRES_DSN"],
+        "PUBLIC_ORIGIN": os.environ["INTERSOPHIA_DEV_ORIGIN"],
         "GOOGLE_CLIENT_ID": None,
         "GOOGLE_CLIENT_SECRET": None,
         "ANNOTATION_GITHUB_APP_ID": None,
